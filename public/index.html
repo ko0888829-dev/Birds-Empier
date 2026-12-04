@@ -86,14 +86,26 @@
     }
 
     .top-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
-    .profile-box { display: flex; align-items: center; gap: 10px; }
-    .avatar-circle {
-      width: 36px; height: 36px; border-radius: 12px;
+    .profile-box { display: flex; align-items: center; gap: 10px; min-width: 0; }
+    .avatar-wrap {
+      width: 38px; height: 38px; border-radius: 12px; flex-shrink: 0;
       background: linear-gradient(135deg, var(--accent), var(--accent-2));
-      color: #04120c; font-weight: 900; font-size: 16px; display: grid; place-items: center;
+      color: #04120c; font-weight: 900; font-size: 16px;
+      display: grid; place-items: center; overflow: hidden;
+      border: 1px solid rgba(110, 231, 183, 0.35);
     }
-    .profile-box b { display: block; font-size: 14px; font-weight: 800; }
-    .profile-box small { display: block; font-size: 11px; color: var(--muted); font-weight: 600; }
+    .avatar-wrap img {
+      width: 100%; height: 100%; object-fit: cover; display: block;
+    }
+    .profile-meta { min-width: 0; }
+    .profile-box b {
+      display: block; font-size: 14px; font-weight: 800;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .profile-box small {
+      display: block; font-size: 11px; color: var(--muted); font-weight: 600;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
 
     .bal-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
     .bal-card {
@@ -275,10 +287,10 @@
   <header class="top-header">
     <div class="top-row">
       <div class="profile-box">
-        <div class="avatar-circle">B</div>
-        <div>
+        <div class="avatar-wrap" id="uiAvatar"></div>
+        <div class="profile-meta">
           <b id="uiName">Farmer</b>
-          <small id="uiSub">@Bd_Empier_Bot</small>
+          <small id="uiSub">@username • ID —</small>
         </div>
       </div>
       <button class="btn-gold" id="topWelcomeBtn" onclick="claimWelcome()">🎁 +1,000</button>
@@ -359,7 +371,6 @@
       </div>
     </div>
 
-    <!-- SUB-TABS: Daily | Tasks | Sponsored -->
     <div class="task-subtabs">
       <button class="subtab-btn active" id="subtab-daily" onclick="setTaskSubtab('daily')">
         📅 Daily <span class="badge-cnt" id="cntDaily">0</span>
@@ -372,7 +383,6 @@
       </button>
     </div>
 
-    <!-- DAILY SECTION -->
     <div id="panel-daily">
       <div class="card">
         <div class="flex-between">
@@ -391,7 +401,6 @@
       </div>
     </div>
 
-    <!-- TASKS SECTION -->
     <div id="panel-tasks" style="display:none;">
       <div class="card">
         <b style="display:block;margin-bottom:6px;">📋 Tasks</b>
@@ -399,7 +408,6 @@
       </div>
     </div>
 
-    <!-- SPONSORED SECTION -->
     <div id="panel-sponsored" style="display:none;">
       <div class="card">
         <b>📢 Promote Your Channel or Bot</b>
@@ -480,7 +488,6 @@
       <button class="btn-blue" id="btnShowWithdraw" onclick="toggleWalletPanel('withdraw')">↑ Withdraw</button>
     </div>
 
-    <!-- DEPOSIT BOX -->
     <div class="card" id="depositBox" style="display:none;">
       <div class="flex-between" style="margin-bottom:4px;">
         <b>🪙 Deposit Coins ($1.00 = 10,000 Coins)</b>
@@ -522,7 +529,6 @@
       <button class="btn-gold" style="width:100%;" onclick="submitDeposit()">Confirm Deposit Request</button>
     </div>
 
-    <!-- WITHDRAW BOX -->
     <div class="card" id="withdrawBox" style="display:none;">
       <div class="flex-between" style="margin-bottom:6px;">
         <b>💸 Withdraw (Paid in GRAM • Fee 5%)</b>
@@ -566,7 +572,6 @@
       <button class="btn-blue" style="width:100%;" onclick="submitWithdraw()">↑ Withdraw</button>
     </div>
 
-    <!-- REINVEST EGGS (+20%) -->
     <div class="card">
       <div class="flex-between" style="margin-bottom:8px;">
         <div>
@@ -686,14 +691,20 @@
     const tg = window.Telegram?.WebApp;
     if (tg) { tg.ready(); tg.expand(); }
 
+    const urlParams = new URLSearchParams(window.location.search);
     const tgUser = tg?.initDataUnsafe?.user || null;
     const startParam =
       tg?.initDataUnsafe?.start_param ||
-      new URLSearchParams(window.location.search).get("start") ||
+      urlParams.get("start") ||
       "";
 
-    const userId = String(tgUser?.id || ADMIN_ID);
+    const userId = String(tgUser?.id || urlParams.get("userId") || ADMIN_ID);
     const isAdmin = userId === ADMIN_ID;
+
+    const fullNameFromTg = [tgUser?.first_name, tgUser?.last_name].filter(Boolean).join(" ").trim();
+    const resolvedFirstName = fullNameFromTg || String(urlParams.get("firstName") || "").trim() || "Farmer";
+    const resolvedUsername = String(tgUser?.username || urlParams.get("username") || "").replace(/^@/, "").trim() || `user_${userId}`;
+    const resolvedPhotoUrl = String(tgUser?.photo_url || urlParams.get("photoUrl") || "").trim();
 
     const BIRDS = [
       { id: "yellow", name: "Golden Finch", icon: "🐤", rate: 12, cost: 1000 },
@@ -707,8 +718,9 @@
       botUsername: BOT_USERNAME,
       user: {
         id: userId,
-        firstName: tgUser?.first_name || "Farmer",
-        username: tgUser?.username || "player",
+        firstName: resolvedFirstName,
+        username: resolvedUsername,
+        photoUrl: resolvedPhotoUrl,
         coins: 0,
         welcomeClaimed: false,
         eggs: 0,
@@ -742,6 +754,23 @@
     let sponsorFormOpen = false;
     let autoWelcomeAttempted = false;
     let toastTimer = null;
+
+    function renderProfileHeader(u) {
+      const displayName = String(u.firstName || resolvedFirstName || "Farmer").trim();
+      const handle = String(u.username || resolvedUsername || `user_${u.id}`).replace(/^@/, "").trim();
+      const photo = String(u.photoUrl || resolvedPhotoUrl || "").trim();
+      const initial = (displayName[0] || "U").toUpperCase();
+
+      const avatarEl = document.getElementById("uiAvatar");
+      if (photo) {
+        avatarEl.innerHTML = `<img src="${photo.replace(/"/g, "&quot;")}" alt="${initial}" onerror="this.parentElement.textContent='${initial}'" />`;
+      } else {
+        avatarEl.textContent = initial;
+      }
+
+      document.getElementById("uiName").textContent = displayName;
+      document.getElementById("uiSub").textContent = `@${handle} • ID ${u.id}`;
+    }
 
     function notify(msg, isError = false) {
       const wrap = document.getElementById("toastWrap");
@@ -876,9 +905,11 @@
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          action, userId,
-          firstName: tgUser?.first_name || "Farmer",
-          username: tgUser?.username || "player",
+          action,
+          userId,
+          firstName: resolvedFirstName,
+          username: resolvedUsername,
+          photoUrl: resolvedPhotoUrl,
           payload
         })
       });
@@ -894,9 +925,14 @@
 
     async function loadInitial() {
       try {
-        const res = await fetch(
-          `/api/state?userId=${encodeURIComponent(userId)}&referrerId=${encodeURIComponent(startParam)}&firstName=${encodeURIComponent(tgUser?.first_name || "Farmer")}&username=${encodeURIComponent(tgUser?.username || "player")}`
-        );
+        const query = new URLSearchParams({
+          userId,
+          referrerId: startParam,
+          firstName: resolvedFirstName,
+          username: resolvedUsername,
+          photoUrl: resolvedPhotoUrl
+        });
+        const res = await fetch(`/api/state?${query.toString()}`);
         const data = await res.json();
         if (data.ok) {
           appData = data;
@@ -1034,8 +1070,9 @@
 
       document.getElementById("bottomNav").classList.toggle("has-admin", isAdmin);
       document.getElementById("navAdmin").classList.toggle("visible", isAdmin);
-      document.getElementById("uiName").textContent = u.firstName || "Farmer";
-      document.getElementById("uiSub").textContent = `@${BOT_USERNAME} • ID ${u.id}`;
+
+      renderProfileHeader(u);
+
       document.getElementById("uiCoins").textContent = Number(u.coins || 0).toLocaleString();
       document.getElementById("uiEggs").textContent = Number(u.eggs || 0).toLocaleString();
       document.getElementById("walletEggs").textContent = Number(u.eggs || 0).toLocaleString();
@@ -1061,7 +1098,6 @@
       const canSponsor = Boolean(isDepUser || isAdmin);
       document.getElementById("sponsorFormArea").style.display = (canSponsor && sponsorFormOpen) ? "block" : "none";
 
-      // 7-day Daily Login grid
       const streak = Number(u.dailyStreak || 0);
       const lastLogin = Number(u.lastDailyLoginAt || 0);
       const loginReady = lastLogin === 0 || (now - lastLogin) >= oneDayMs;
