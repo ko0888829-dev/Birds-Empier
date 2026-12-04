@@ -19,8 +19,10 @@ function defaultUser(id, firstName = "Farmer", username = "player", referredBy =
     basketEggs: 0,
     basketHours: 8,
     lastTick: Date.now(),
+    lastDailyRewardAt: 0,
     birds: { yellow: 0, green: 0, red: 0, blue: 0 },
     completedTasks: [],
+    dailyTaskClaims: {},
     referrals: [],
     deposits: [],
     banned: false,
@@ -102,10 +104,13 @@ async function ensureBootstrapped() {
   let tasks = await readPath("bird_farm/tasks", null);
   if (!Array.isArray(tasks) || tasks.length === 0) {
     tasks = [
-      { id: "task_1", title: "Join Official Channel", url: "https://t.me/G15Am", reward: 250 },
-      { id: "task_2", title: "Share Bot with Friends", url: "https://t.me/Bd_Empier_Bot", reward: 150 }
+      { id: "ch_1", category: "sponsor", title: "Promocode Channel (@G15Am)", url: "https://t.me/G15Am", reward: 150 },
+      { id: "ch_2", category: "sponsor", title: "Join Official Channel", url: "https://t.me/G15Am", reward: 250 },
+      { id: "dt_1", category: "daily", title: "Share Bird Farm with Friends", url: `https://t.me/${BOT_USERNAME}`, reward: 150 }
     ];
     await writePath("bird_farm/tasks", tasks);
+  } else {
+    tasks = tasks.map(t => ({ ...t, category: t.category || "sponsor" }));
   }
 
   let withdrawals = await readPath("bird_farm/withdrawals", null);
@@ -181,8 +186,12 @@ export default async function handler(req, res) {
         user: dbState.users[uid],
         promoCodes: dbState.promoCodes,
         tasks: dbState.tasks,
-        withdrawals: isAdmin ? dbState.withdrawals : dbState.withdrawals.filter(w => w.userId === uid),
-        deposits: isAdmin ? dbState.deposits : dbState.deposits.filter(d => d.userId === uid),
+        withdrawals: isAdmin
+          ? dbState.withdrawals.filter(w => !w.adminDismissed)
+          : dbState.withdrawals.filter(w => w.userId === uid),
+        deposits: isAdmin
+          ? dbState.deposits.filter(d => !d.adminDismissed)
+          : dbState.deposits.filter(d => d.userId === uid),
         allUsers: isAdmin ? Object.values(dbState.users) : []
       });
     }
@@ -217,6 +226,24 @@ export default async function handler(req, res) {
         u.coins += 1000;
         u.history = [
           { title: "Welcome Bonus", delta: "+1 000 🪙", time: new Date().toLocaleTimeString() },
+          ...(u.history || [])
+        ].slice(0, 25);
+        await writePath(`bird_farm/users/${uid}`, u);
+        break;
+      }
+
+      case "claim_daily_reward": {
+        const oneDayMs = 24 * 60 * 60 * 1000;
+        const lastAt = Number(u.lastDailyRewardAt || 0);
+        if (now - lastAt < oneDayMs) {
+          const remHours = Math.max(1, Math.ceil((oneDayMs - (now - lastAt)) / (60 * 60 * 1000)));
+          return res.status(400).json({ ok: false, error: `Daily reward already claimed. Come back in ~${remHours}h.` });
+        }
+        const dailyBonus = 300;
+        u.lastDailyRewardAt = now;
+        u.coins = (Number(u.coins) || 0) + dailyBonus;
+        u.history = [
+          { title: "Daily Reward", delta: `+${dailyBonus} 🪙`, time: new Date().toLocaleTimeString() },
           ...(u.history || [])
         ].slice(0, 25);
         await writePath(`bird_farm/users/${uid}`, u);
@@ -280,7 +307,7 @@ export default async function handler(req, res) {
 
       case "submit_deposit": {
         const coins = Math.max(10000, Number(payload.coins || 10000));
-        const method = String(payload.method || "USDT_TON");
+        const method = String(payload.method || "GRAM");
         const txHash = String(payload.txHash || "Pending TX").trim();
         const usdAmount = (coins / 10000).toFixed(2);
 
@@ -293,6 +320,7 @@ export default async function handler(req, res) {
           method,
           txHash,
           status: "Pending",
+          adminDismissed: false,
           time: new Date().toLocaleTimeString()
         };
 
@@ -331,6 +359,7 @@ export default async function handler(req, res) {
           await writePath(`bird_farm/users/${dep.userId}`, dbState.users[dep.userId]);
         }
         dep.status = nextStatus;
+        dep.adminDismissed = true;
         await writePath("bird_farm/deposits", dbState.deposits);
         break;
       }
@@ -355,15 +384,33 @@ export default async function handler(req, res) {
       case "complete_task": {
         const task = dbState.tasks.find(t => t.id === payload.taskId);
         if (!task) return res.status(404).json({ ok: false, error: "Task could not be found." });
-        u.completedTasks = u.completedTasks || [];
-        if (!u.completedTasks.includes(task.id)) {
-          u.completedTasks.push(task.id);
+        const cat = task.category || "sponsor";
+        const oneDayMs = 24 * 60 * 60 * 1000;
+
+        if (cat === "daily") {
+          u.dailyTaskClaims = u.dailyTaskClaims || {};
+          const lastClaim = Number(u.dailyTaskClaims[task.id] || 0);
+          if (now - lastClaim < oneDayMs) {
+            return res.status(400).json({ ok: false, error: "Daily task already claimed today. Resets every 24h." });
+          }
+          u.dailyTaskClaims[task.id] = now;
           u.coins += Number(task.reward);
           u.history = [
-            { title: task.title, delta: `+${task.reward} 🪙`, time: new Date().toLocaleTimeString() },
+            { title: `[Daily] ${task.title}`, delta: `+${task.reward} 🪙`, time: new Date().toLocaleTimeString() },
             ...(u.history || [])
           ].slice(0, 25);
           await writePath(`bird_farm/users/${uid}`, u);
+        } else {
+          u.completedTasks = u.completedTasks || [];
+          if (!u.completedTasks.includes(task.id)) {
+            u.completedTasks.push(task.id);
+            u.coins += Number(task.reward);
+            u.history = [
+              { title: task.title, delta: `+${task.reward} 🪙`, time: new Date().toLocaleTimeString() },
+              ...(u.history || [])
+            ].slice(0, 25);
+            await writePath(`bird_farm/users/${uid}`, u);
+          }
         }
         break;
       }
@@ -385,6 +432,7 @@ export default async function handler(req, res) {
           method,
           address,
           status: "Pending",
+          adminDismissed: false,
           time: new Date().toLocaleTimeString()
         };
         dbState.withdrawals.unshift(reqItem);
@@ -427,8 +475,9 @@ export default async function handler(req, res) {
         const title = String(payload.title || "").trim();
         const url = String(payload.url || "https://t.me/G15Am").trim();
         const reward = Math.max(10, Number(payload.reward || 150));
+        const category = payload.category === "daily" ? "daily" : "sponsor";
         if (!title) return res.status(400).json({ ok: false, error: "Task title is required." });
-        dbState.tasks.unshift({ id: "task_" + Date.now(), title, url, reward });
+        dbState.tasks.unshift({ id: "task_" + Date.now(), category, title, url, reward });
         await writePath("bird_farm/tasks", dbState.tasks);
         break;
       }
@@ -457,6 +506,7 @@ export default async function handler(req, res) {
         const wd = dbState.withdrawals.find(w => w.id === payload.withdrawId);
         if (!wd) return res.status(404).json({ ok: false, error: "Withdraw request not found." });
         wd.status = payload.status || "Approved";
+        wd.adminDismissed = true;
         if (wd.status === "Rejected" && dbState.users[wd.userId]) {
           dbState.users[wd.userId].eggs += wd.amount;
           await writePath(`bird_farm/users/${wd.userId}`, dbState.users[wd.userId]);
@@ -477,8 +527,12 @@ export default async function handler(req, res) {
       user: dbState.users[uid],
       promoCodes: dbState.promoCodes,
       tasks: dbState.tasks,
-      withdrawals: isAdmin ? dbState.withdrawals : dbState.withdrawals.filter(w => w.userId === uid),
-      deposits: isAdmin ? dbState.deposits : dbState.deposits.filter(d => d.userId === uid),
+      withdrawals: isAdmin
+        ? dbState.withdrawals.filter(w => !w.adminDismissed)
+        : dbState.withdrawals.filter(w => w.userId === uid),
+      deposits: isAdmin
+        ? dbState.deposits.filter(d => !d.adminDismissed)
+        : dbState.deposits.filter(d => d.userId === uid),
       allUsers: isAdmin ? Object.values(dbState.users) : []
     });
   } catch (err) {
