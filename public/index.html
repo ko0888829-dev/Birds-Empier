@@ -403,15 +403,14 @@
     <div id="panel-sponsored" style="display:none;">
       <div class="card">
         <b>📢 Promote Your Channel or Bot</b>
-        <small style="display:block;color:var(--muted);margin:3px 0 8px;">
-          Requires at least 1 deposit • Fee: <b>2 USDT</b> (BEP20)
-        </small>
+        <small style="display:block;color:var(--muted);margin:3px 0 8px;">Get real players into your channel or bot</small>
 
-        <div id="sponsorLockNotice" style="display:none;background:rgba(244,63,94,0.14);border:1px solid rgba(244,63,94,0.4);border-radius:12px;padding:9px 11px;font-size:12px;color:#fda4af;margin-bottom:8px;">
-          You need a deposit first to create a sponsored task. Go to <b>Wallet → Deposit</b>.
-        </div>
+        <button class="btn-gold" style="width:100%;" onclick="onCreateTaskClick()">📢 Create a task</button>
 
-        <div id="sponsorFormArea">
+        <div id="sponsorFormArea" style="display:none;margin-top:10px;">
+          <small style="display:block;color:var(--gold);font-weight:700;margin-bottom:6px;">
+            Fee: 2 USDT (BEP20) — copy address & enter TX hash
+          </small>
           <div class="flex-between" style="margin-bottom:6px;">
             <div class="addr-box" style="flex:1;" id="spUsdtAddr">0x70F058D08130B62dDfB46C8163f905Bc8f73142D</div>
             <button class="btn-emerald" onclick="copySponsorAddr()">Copy</button>
@@ -419,7 +418,7 @@
           <input id="spTitleInput" class="input-field" placeholder="Task title (e.g. Join @MyChannel)" />
           <input id="spUrlInput" class="input-field" placeholder="https://t.me/your_channel" />
           <input id="spTxInput" class="input-field" placeholder="2 USDT payment TX hash / note" />
-          <button class="btn-gold" style="width:100%;" onclick="createSponsoredTask()">+ Create a Task (2 USDT Fee)</button>
+          <button class="btn-emerald" style="width:100%;" onclick="createSponsoredTask()">Submit Sponsored Task (2 USDT Fee)</button>
         </div>
       </div>
 
@@ -529,7 +528,7 @@
         <b>💸 Withdraw (Paid in GRAM • Fee 5%)</b>
         <button class="toast-close" onclick="toggleWalletPanel(null)">✕</button>
       </div>
-      <small style="display:block;color:var(--gold);font-weight:700;margin-bottom:8px;" id="wdRuleSummary">
+      <small style="display:block;color:var(--gold);font-weight:700;margin-bottom:8px;">
         1st withdraw: min 14 eggs • Free user after: 1 GRAM (125,000 eggs) • Deposited user: min 14,400 eggs
       </small>
 
@@ -678,9 +677,6 @@
     const ADMIN_ID = "5330848428";
     const BOT_USERNAME = "Bd_Empier_Bot";
     const EGG_TO_GRAM = 0.000008;
-    const MIN_EGGS_FOR_FREE_AFTER_FIRST = Math.ceil(1 / EGG_TO_GRAM); // 125,000 eggs = 1 GRAM
-    const MIN_EGGS_FOR_DEPOSITED = 14400;
-    const FIRST_WITHDRAW_MIN_EGGS = 14;
     const DAILY_REWARDS = [30, 40, 50, 60, 70, 80, 100];
     const DEPOSIT_ADDRS = {
       GRAM: "UQCg13M8s3ZgaNINOKLm_av5AoNEXOYcAYJdgb-vGo6ath83",
@@ -727,6 +723,7 @@
         birds: { yellow: 0, green: 0, red: 0, blue: 0, eagle: 0 },
         completedTasks: [],
         dailyTaskClaims: {},
+        redeemedPromoCodes: [],
         referrals: [],
         history: []
       },
@@ -742,7 +739,7 @@
     let depCoins = 10000;
     let depNet = "GRAM";
     let activeWalletPanel = null;
-    let activeTaskSubtab = "daily";
+    let sponsorFormOpen = false;
     let autoWelcomeAttempted = false;
     let toastTimer = null;
 
@@ -770,11 +767,23 @@
     }
 
     function setTaskSubtab(sub) {
-      activeTaskSubtab = sub;
       ["daily", "tasks", "sponsored"].forEach(k => {
         document.getElementById("subtab-" + k).classList.toggle("active", k === sub);
         document.getElementById("panel-" + k).style.display = k === sub ? "block" : "none";
       });
+    }
+
+    function onCreateTaskClick() {
+      const u = appData.user || {};
+      const hasDep = Boolean(u.hasDeposited || Number(u.totalDepositedUsd || 0) > 0 || isAdmin);
+      if (!hasDep) {
+        sponsorFormOpen = false;
+        document.getElementById("sponsorFormArea").style.display = "none";
+        notify("You need a deposit of $1 or 1 active referral to create a task.", true);
+        return;
+      }
+      sponsorFormOpen = !sponsorFormOpen;
+      document.getElementById("sponsorFormArea").style.display = sponsorFormOpen ? "block" : "none";
     }
 
     function toggleWalletPanel(mode) {
@@ -817,13 +826,6 @@
         document.getElementById("depTxInput").value = "";
         notify(`Deposit request sent (${depCoins.toLocaleString()} coins via ${depNet}).`);
       }
-    }
-
-    function getCurrentMinWithdrawEggs() {
-      const u = appData.user || {};
-      if ((Number(u.withdrawCount) || 0) === 0) return FIRST_WITHDRAW_MIN_EGGS;
-      if (u.hasDeposited || Number(u.totalDepositedUsd || 0) > 0) return MIN_EGGS_FOR_DEPOSITED;
-      return MIN_EGGS_FOR_FREE_AFTER_FIRST;
     }
 
     function setWdPct(pct) {
@@ -916,11 +918,17 @@
       if (res?.ok) notify(`Claimed Day ${appData.user.dailyStreak} daily reward!`);
     }
     function buyBird(birdId, cost) { apiCall("buy_bird", { birdId, qty: 1, cost }); }
-    function redeemPromo() {
-      const code = document.getElementById("promoInput").value.trim();
+    async function redeemPromo() {
+      const code = document.getElementById("promoInput").value.trim().toUpperCase();
       if (!code) return notify("Please enter a promo code first.", true);
-      apiCall("redeem_promo", { code });
-      document.getElementById("promoInput").value = "";
+      if ((appData.user?.redeemedPromoCodes || []).includes(code)) {
+        return notify("You have already redeemed this promo code.", true);
+      }
+      const res = await apiCall("redeem_promo", { code });
+      if (res?.ok) {
+        document.getElementById("promoInput").value = "";
+        notify(`Promo ${code} redeemed!`);
+      }
     }
     function completeTask(taskId, url) {
       if (url && url.startsWith("http")) {
@@ -938,6 +946,8 @@
         document.getElementById("spTitleInput").value = "";
         document.getElementById("spUrlInput").value = "";
         document.getElementById("spTxInput").value = "";
+        sponsorFormOpen = false;
+        document.getElementById("sponsorFormArea").style.display = "none";
         notify("Sponsored task submitted (2 USDT fee)!");
       }
     }
@@ -1031,7 +1041,6 @@
       document.getElementById("walletEggs").textContent = Number(u.eggs || 0).toLocaleString();
       document.getElementById("walletCoins").textContent = Number(u.coins || 0).toLocaleString();
 
-      const minWd = getCurrentMinWithdrawEggs();
       const isFirstWd = (Number(u.withdrawCount) || 0) === 0;
       const isDepUser = Boolean(u.hasDeposited || Number(u.totalDepositedUsd || 0) > 0);
       document.getElementById("minWithdrawNote").textContent = isFirstWd
@@ -1049,10 +1058,8 @@
       document.getElementById("topWelcomeBtn").style.display = claimed ? "none" : "inline-block";
       document.getElementById("welcomeCard").style.display = claimed ? "none" : "flex";
 
-      // Sponsored unlock status (must have deposited)
       const canSponsor = Boolean(isDepUser || isAdmin);
-      document.getElementById("sponsorLockNotice").style.display = canSponsor ? "none" : "block";
-      document.getElementById("sponsorFormArea").style.display = canSponsor ? "block" : "none";
+      document.getElementById("sponsorFormArea").style.display = (canSponsor && sponsorFormOpen) ? "block" : "none";
 
       // 7-day Daily Login grid
       const streak = Number(u.dailyStreak || 0);
