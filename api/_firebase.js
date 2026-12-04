@@ -1,5 +1,5 @@
 import { initializeApp, getApps } from "firebase/app";
-import { getDatabase, ref, get, set, update } from "firebase/database";
+import { getDatabase, ref, get, set } from "firebase/database";
 
 const firebaseConfig = {
   apiKey: "AIzaSyB-XOl5CdJnC6WwkcX-HBkBTElw_YhC03M",
@@ -22,8 +22,4 @@ export async function readPath(path, fallback = null) {
 
 export async function writePath(path, data) {
   await set(ref(db, path), data);
-}
-
-export async function updatePath(path, patch) {
-  await update(ref(db, path), patch);
 }
