@@ -6,7 +6,7 @@ const BOT_USERNAME = "Bd_Empier_Bot";
 const PROMO_CHANNEL = "@G15Am";
 
 const BIRD_RATES = { yellow: 12, green: 30, red: 80, blue: 240, eagle: 500 };
-const EGG_TO_GRAM = 0.000008; // 14,400 eggs * 0.000008 = 0.1152 GRAM; 1 GRAM = 125,000 eggs
+const EGG_TO_GRAM = 0.000008;
 const MIN_GRAM_FOR_FREE = 1;
 const MIN_EGGS_FOR_FREE_AFTER_FIRST = Math.ceil(MIN_GRAM_FOR_FREE / EGG_TO_GRAM); // 125,000 eggs
 const MIN_EGGS_FOR_DEPOSITED = 14400;
@@ -35,6 +35,7 @@ function defaultUser(id, firstName = "Farmer", username = "player", referredBy =
     birds: { yellow: 0, green: 0, red: 0, blue: 0, eagle: 0 },
     completedTasks: [],
     dailyTaskClaims: {},
+    redeemedPromoCodes: [],
     referrals: [],
     deposits: [],
     banned: false,
@@ -410,16 +411,24 @@ export default async function handler(req, res) {
 
       case "redeem_promo": {
         const code = String(payload.code || "").trim().toUpperCase();
+        u.redeemedPromoCodes = u.redeemedPromoCodes || [];
+        if (u.redeemedPromoCodes.includes(code)) {
+          return res.status(400).json({ ok: false, error: "You have already redeemed this promo code." });
+        }
+
         const item = dbState.promoCodes.find(p => p.code === code);
         if (!item || item.usesLeft <= 0) {
           return res.status(400).json({ ok: false, error: "This promo code is invalid or already claimed out." });
         }
+
         item.usesLeft -= 1;
+        u.redeemedPromoCodes.push(code);
         u.coins += Number(item.reward);
         u.history = [
           { title: `Promo ${code}`, delta: `+${item.reward} 🪙`, time: new Date().toLocaleTimeString() },
           ...(u.history || [])
         ].slice(0, 25);
+
         await writePath("bird_farm/promoCodes", dbState.promoCodes);
         await writePath(`bird_farm/users/${uid}`, u);
         break;
@@ -464,7 +473,7 @@ export default async function handler(req, res) {
         if (!hasDep) {
           return res.status(400).json({
             ok: false,
-            error: "You need to make a deposit first before creating a sponsored task."
+            error: "You need a deposit of $1 or 1 active referral to create a task."
           });
         }
 
