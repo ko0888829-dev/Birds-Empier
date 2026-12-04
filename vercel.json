@@ -1,0 +1,7 @@
+{
+  "rewrites": [
+    { "source": "/api/bot", "destination": "/api/bot.js" },
+    { "source": "/api/state", "destination": "/api/state.js" },
+    { "source": "/(.*)", "destination": "/public/index.html" }
+  ]
+}
