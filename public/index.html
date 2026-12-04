@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Bd Empier</title>
+  <title>Birds Empire</title>
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
   <style>
     :root {
@@ -265,7 +265,6 @@
       border: 1px solid var(--stroke);
       font-size: 12px;
       font-weight: 800;
-      cursor: pointer;
     }
 
     .pack-item {
@@ -359,7 +358,7 @@
           <small id="uiSub">@Bd_Empier_Bot</small>
         </div>
       </div>
-      <button class="btn-gold" onclick="claimWelcome()">🎁 +1,000</button>
+      <button class="btn-gold" id="topWelcomeBtn" onclick="claimWelcome()">🎁 +1,000</button>
     </div>
 
     <div class="bal-grid">
@@ -401,18 +400,15 @@
 
       <div class="bird-row" id="farmBirds"></div>
 
-      <div class="grid-2">
-        <button class="btn-emerald" onclick="tapBird()">👆 Tap (+1 Egg)</button>
-        <button class="btn-gold" onclick="collectEggs()">🧺 Collect Eggs</button>
-      </div>
+      <button class="btn-gold" style="width:100%;" onclick="collectEggs()">🧺 Collect Eggs</button>
     </div>
 
-    <div class="card flex-between">
+    <div class="card flex-between" id="welcomeCard">
       <div>
         <b>Welcome Bonus (1,000 Coins)</b>
         <small style="display:block;color:var(--muted);">Claim once and buy your first bird</small>
       </div>
-      <button class="btn-gold" id="welcomeBtn" onclick="claimWelcome()">Claim</button>
+      <button class="btn-gold" onclick="claimWelcome()">Claim</button>
     </div>
   </section>
 
@@ -617,9 +613,10 @@
     };
 
     let wdMethod = "GRAM";
+    let autoWelcomeAttempted = false;
 
     function notify(msg) {
-      if (tg?.showPopup) tg.showPopup({ title: "Bd Empier", message: msg, buttons: [{ type: "ok" }] });
+      if (tg?.showPopup) tg.showPopup({ title: "Birds Empire", message: msg, buttons: [{ type: "ok" }] });
       else alert(msg);
     }
 
@@ -631,10 +628,6 @@
 
     function getRate() {
       return BIRDS.reduce((sum, b) => sum + (appData.user.birds?.[b.id] || 0) * b.rate, 0);
-    }
-
-    function getBirdCount() {
-      return Object.values(appData.user.birds || {}).reduce((a, b) => a + b, 0);
     }
 
     function getCap() {
@@ -675,6 +668,11 @@
         const data = await res.json();
         if (data.ok) {
           appData = data;
+          if (!appData.user?.welcomeClaimed && !autoWelcomeAttempted) {
+            autoWelcomeAttempted = true;
+            await apiCall("claim_welcome");
+            return;
+          }
           render();
         }
       } catch (_) {
@@ -682,7 +680,10 @@
       }
     }
 
-    function claimWelcome() { apiCall("claim_welcome"); }
+    function claimWelcome() {
+      if (appData.user?.welcomeClaimed) return;
+      apiCall("claim_welcome");
+    }
     function buyBird(birdId, cost) { apiCall("buy_bird", { birdId, qty: 1, cost }); }
     function redeemPromo() {
       const code = document.getElementById("promoInput").value.trim();
@@ -700,14 +701,6 @@
       const address = document.getElementById("wdAddress").value.trim();
       apiCall("withdraw", { amount, method: wdMethod, address });
     }
-    function tapBird() {
-      if (getBirdCount() <= 0) return notify("Buy 1 bird in Packs first.");
-      const cap = getCap();
-      if (appData.user.basketEggs < cap) {
-        appData.user.basketEggs = Math.min(cap, appData.user.basketEggs + 1);
-        render();
-      }
-    }
     function collectEggs() {
       const amt = Math.floor(appData.user.basketEggs || 0);
       if (amt <= 0) return notify("No eggs in basket yet.");
@@ -720,7 +713,7 @@
     }
     function shareRef() {
       const link = getRefLink();
-      const shareUrl = `https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent("Join Bd Empier and claim 1,000 welcome coins!")}`;
+      const shareUrl = `https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent("Join Birds Empire and claim 1,000 welcome coins!")}`;
       if (tg?.openTelegramLink) tg.openTelegramLink(shareUrl);
       else window.open(shareUrl, "_blank");
     }
@@ -758,9 +751,9 @@
 
     function render() {
       const u = appData.user || {};
-      const count = getBirdCount();
       const rate = getRate();
       const cap = getCap();
+      const claimed = Boolean(u.welcomeClaimed);
 
       document.getElementById("bottomNav").classList.toggle("has-admin", isAdmin);
       document.getElementById("navAdmin").classList.toggle("visible", isAdmin);
@@ -772,13 +765,15 @@
 
       document.getElementById("uiRate").textContent = `${rate} eggs/h`;
       document.getElementById("uiBasket").textContent = `${Math.floor(u.basketEggs || 0)} / ${cap}`;
-      document.getElementById("welcomeBtn").textContent = u.welcomeClaimed ? "✓ Claimed" : "Claim";
+
+      document.getElementById("topWelcomeBtn").style.display = claimed ? "none" : "inline-block";
+      document.getElementById("welcomeCard").style.display = claimed ? "none" : "flex";
 
       const birdChips = BIRDS.filter(b => (u.birds?.[b.id] || 0) > 0)
-        .map(b => `<span class="bird-chip" onclick="tapBird()">${b.icon} ${b.name} x${u.birds[b.id]}</span>`)
+        .map(b => `<span class="bird-chip">${b.icon} ${b.name} x${u.birds[b.id]}</span>`)
         .join("");
       document.getElementById("farmBirds").innerHTML =
-        birdChips || `<span style="color:var(--muted);font-size:12px;">0 birds owned. Claim 1,000 coins and buy 1 bird in Packs.</span>`;
+        birdChips || `<span style="color:var(--muted);font-size:12px;">0 birds owned. Buy 1 bird in Packs to start laying eggs.</span>`;
 
       document.getElementById("packsList").innerHTML = BIRDS.map(b => `
         <div class="pack-item">
