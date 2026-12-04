@@ -12,7 +12,7 @@ async function tgApi(method, payload) {
 
 export default async function handler(req, res) {
   if (req.method === "GET") {
-    return res.status(200).json({ ok: true, bot: "Bird Farm Bot Active (Firebase RTDB)" });
+    return res.status(200).json({ ok: true, bot: "Birds Empire Bot Active" });
   }
 
   if (req.method !== "POST") {
@@ -27,31 +27,33 @@ export default async function handler(req, res) {
       const chatId = msg.chat.id;
       const from = msg.from || {};
       const firstName = from.first_name || "Farmer";
-      const appUrl = `https://${req.headers.host}/`;
+      const parts = msg.text.trim().split(/\s+/);
+      const refParam = parts[1] ? `?start=${encodeURIComponent(parts[1])}` : "";
+      const appUrl = `https://${req.headers.host}/${refParam}`;
 
-      if (msg.text.startsWith("/start")) {
+      if (parts[0] === "/start") {
         await tgApi("sendMessage", {
           chat_id: chatId,
           text:
-            `🐦 <b>Welcome to Bird Farm, ${firstName}!</b>\n\n` +
+            `🐦 <b>Welcome to Birds Empire, ${firstName}!</b>\n\n` +
             `• Start with <b>0 birds</b> & claim <b>1,000 Welcome Coins</b>\n` +
-            `• Buy 1 bird to start earning eggs\n` +
-            `• Redeem promo codes, complete tasks & withdraw`,
+            `• Buy 1 bird in <b>Packs</b> to start laying eggs\n` +
+            `• Complete <b>Tasks</b>, invite <b>Friends</b> & <b>Withdraw</b>`,
           parse_mode: "HTML",
           reply_markup: {
             inline_keyboard: [
-              [{ text: "🐣 Open Bird Farm", web_app: { url: appUrl } }]
+              [{ text: "🐣 Open Birds Empire", web_app: { url: appUrl } }]
             ]
           }
         });
-      } else if (msg.text === "/admin" && Number(from.id) === ADMIN_ID) {
+      } else if (parts[0] === "/admin" && Number(from.id) === ADMIN_ID) {
         await tgApi("sendMessage", {
           chat_id: chatId,
           text: `🛡️ <b>Admin Panel</b>\nOpen the Mini App to manage Promo Codes, Tasks, Users & Withdrawals.`,
           parse_mode: "HTML",
           reply_markup: {
             inline_keyboard: [
-              [{ text: "🛡️ Open Admin", web_app: { url: appUrl } }]
+              [{ text: "🛡️ Open Admin", web_app: { url: `https://${req.headers.host}/` } }]
             ]
           }
         });
