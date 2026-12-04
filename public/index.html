@@ -1,18 +1,738 @@
-const ADMIN_ID = "5330848428";
-const BOT_USERNAME = "YOUR_ACTUAL_BOT_USERNAME"; // @ မပါဘဲ ကိုယ့် bot username ထည့်ပါ
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Birds Empire</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <style>
+    :root {
+      --grass-a: #86df54;
+      --grass-b: #59b631;
+      --grass-c: #3a8c19;
+      --surface: rgba(252, 254, 245, 0.96);
+      --panel: rgba(235, 246, 222, 0.96);
+      --ink: #162517;
+      --muted: #526b54;
+      --green: #45b324;
+      --green-d: #297310;
+      --gold: #ffaa11;
+      --gold-d: #c76e00;
+      --purple-a: #7b42f6;
+      --purple-b: #4a20b5;
+      --danger: #dc2626;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; user-select: none; }
+    body {
+      background: radial-gradient(circle at 50% 20%, var(--grass-a) 0%, var(--grass-b) 56%, var(--grass-c) 100%);
+      min-height: 100vh;
+      color: var(--ink);
+      padding-bottom: 84px;
+      overflow-x: hidden;
+    }
 
-const tg = window.Telegram?.WebApp;
-if (tg) {
-  tg.ready();
-  tg.expand();
-}
+    .top-bar { padding: 10px 12px 6px; display: flex; justify-content: space-between; align-items: center; position: relative; z-index: 10; }
+    .profile-pill {
+      display: flex; align-items: center; gap: 8px;
+      background: var(--surface); border: 1.5px solid #fff;
+      padding: 4px 12px 4px 5px; border-radius: 999px;
+      box-shadow: 0 6px 16px rgba(0,0,0,0.16);
+    }
+    .avatar {
+      width: 34px; height: 34px; border-radius: 50%;
+      background: radial-gradient(circle at 30% 25%, #ff88aa, #be123c);
+      display: grid; place-items: center; font-size: 18px; border: 2px solid #fff;
+    }
+    .profile-meta b { display: block; font-size: 13px; }
+    .profile-meta span { font-size: 11px; color: var(--muted); font-weight: 700; }
 
-const tgUser = tg?.initDataUnsafe?.user || null;
-const startParam =
-  tg?.initDataUnsafe?.start_param ||
-  new URLSearchParams(window.location.search).get("start") ||
-  "";
+    .balances { padding: 4px 12px 8px; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; position: relative; z-index: 10; }
+    .bal-box {
+      background: var(--surface); border: 1.5px solid #fff; border-radius: 999px;
+      padding: 6px 12px; display: flex; align-items: center; justify-content: space-between;
+      box-shadow: 0 6px 16px rgba(0,0,0,0.14); cursor: pointer;
+    }
+    .bal-left { display: flex; align-items: center; gap: 7px; }
+    .bal-val { font-weight: 900; font-size: 14px; }
+    .bal-lbl { font-size: 10px; font-weight: 800; color: var(--muted); }
 
-// Telegram user ရှိရင် အဲဒီ ID ကို သုံးမယ်၊ မရှိမှသာ fallback ID သုံးမယ်
-const userId = String(tgUser?.id || ADMIN_ID);
-const isAdmin = userId === ADMIN_ID;
+    .screen { display: none; padding: 6px 14px 16px; }
+    .screen.active { display: block; }
+    #screen-farm.active { padding: 0; margin-top: -108px; }
+
+    .farm-scene { position: relative; height: 520px; overflow: hidden; }
+    .roaming-bird { position: absolute; width: 60px; height: 60px; display: grid; place-items: center; cursor: pointer; z-index: 7; filter: drop-shadow(0 4px 5px rgba(0,0,0,0.24)); }
+
+    .empty-cta {
+      position: absolute; left: 50%; top: 295px; transform: translateX(-50%);
+      width: calc(100% - 32px); max-width: 350px; z-index: 9;
+      background: var(--surface); border: 2px solid #cbe0b6; border-radius: 18px;
+      padding: 14px; text-align: center; box-shadow: 0 10px 24px rgba(0,0,0,0.22);
+    }
+
+    .collect-dock {
+      position: absolute; left: 10px; right: 10px; bottom: 8px; z-index: 9;
+      background: var(--surface); border: 1.5px solid #fff; border-radius: 20px;
+      padding: 8px 10px; display: grid; grid-template-columns: 112px 1fr; gap: 10px; align-items: center;
+      box-shadow: 0 8px 20px rgba(0,0,0,0.2);
+    }
+    .rate-box { background: #eaf3de; border: 1.5px solid #cde0b6; border-radius: 13px; padding: 6px; text-align: center; }
+    .rate-box b { display: block; font-size: 13px; font-weight: 900; }
+    .rate-box small { font-size: 10.5px; color: var(--muted); font-weight: 700; }
+
+    .collect-btn {
+      background: linear-gradient(180deg, #ffd859, var(--gold)); border: 2px solid var(--gold-d);
+      border-radius: 15px; padding: 9px 12px; display: flex; align-items: center; justify-content: space-between;
+      cursor: pointer; box-shadow: 0 4px 0 var(--gold-d); font-weight: 900;
+    }
+
+    .banner { text-align: center; color: #fff; text-shadow: 0 2px 6px rgba(0,0,0,0.3); margin-bottom: 12px; }
+    .banner h2 { font-size: 23px; font-weight: 900; }
+    .banner p { font-size: 12px; opacity: 0.95; }
+
+    .card {
+      background: var(--surface); border: 1.5px solid #fff; border-radius: 18px;
+      padding: 13px; margin-bottom: 11px; box-shadow: 0 8px 18px rgba(0,0,0,0.12);
+    }
+    .row-between { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    .btn-green {
+      background: linear-gradient(180deg, #6fda3b, var(--green)); color: #fff;
+      border: 2px solid var(--green-d); border-radius: 12px; padding: 8px 13px;
+      font-weight: 800; cursor: pointer; box-shadow: 0 3px 0 var(--green-d);
+    }
+    .btn-gold {
+      background: linear-gradient(180deg, #ffd859, var(--gold)); color: var(--ink);
+      border: 2px solid var(--gold-d); border-radius: 12px; padding: 8px 13px;
+      font-weight: 800; cursor: pointer; box-shadow: 0 3px 0 var(--gold-d);
+    }
+    .btn-danger {
+      background: var(--danger); color: #fff; border: none; border-radius: 10px;
+      padding: 6px 10px; font-weight: 800; cursor: pointer; font-size: 11px;
+    }
+
+    .promo-card {
+      background: linear-gradient(135deg, var(--purple-a), var(--purple-b));
+      color: #fff; border-radius: 20px; padding: 14px; margin-bottom: 12px;
+      box-shadow: 0 8px 20px rgba(74, 32, 181, 0.35);
+    }
+    .promo-row { display: flex; gap: 8px; margin-top: 10px; }
+    .promo-row input {
+      flex: 1; padding: 10px 12px; border-radius: 12px;
+      border: 2px dashed rgba(255,255,255,0.65); background: rgba(255,255,255,0.16);
+      color: #fff; font-weight: 700; outline: none;
+    }
+    .promo-row input::placeholder { color: rgba(255,255,255,0.75); }
+
+    .field {
+      width: 100%; padding: 9px 11px; border-radius: 11px;
+      border: 1.5px solid #c9dcb7; background: #fff; font-size: 13px; font-weight: 700;
+      margin-bottom: 8px; outline: none;
+    }
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 8px; }
+    .pill-opt {
+      padding: 7px; border-radius: 10px; border: 1.5px solid #c6dab3;
+      background: #fff; font-size: 12px; font-weight: 800; cursor: pointer;
+    }
+    .pill-opt.active { background: #1d4ed8; color: #fff; border-color: #1e3a8a; }
+
+    .pack-card {
+      background: var(--panel); border: 1.5px solid #fff; border-radius: 18px;
+      padding: 12px; margin-bottom: 11px; display: flex; justify-content: space-between; align-items: center;
+    }
+    .pack-left { display: flex; gap: 10px; align-items: center; }
+    .pack-art {
+      width: 64px; height: 64px; border-radius: 14px;
+      background: linear-gradient(180deg, #fff, #eef7e4); display: grid; place-items: center;
+      border: 1px solid #d4e6c2;
+    }
+    .egg-tag { display: inline-block; background: #d9f2b4; color: #265912; font-weight: 800; font-size: 11px; padding: 2px 7px; border-radius: 7px; margin-top: 3px; }
+
+    .ref-box {
+      background: #e6f2d8; border: 1.5px solid #c5dcb0; border-radius: 12px;
+      padding: 9px 10px; font-size: 12px; font-weight: 700; word-break: break-all; margin: 8px 0;
+    }
+
+    .bottom-nav {
+      position: fixed; left: 0; right: 0; bottom: 0;
+      background: rgba(248, 250, 240, 0.98); border-top: 2px solid #d4dec9;
+      display: grid; grid-template-columns: repeat(5, 1fr); z-index: 30;
+    }
+    .bottom-nav.has-admin { grid-template-columns: repeat(6, 1fr); }
+    .nav-btn {
+      border: none; background: transparent; padding: 8px 2px;
+      display: flex; flex-direction: column; align-items: center; gap: 2px;
+      font-size: 10.5px; font-weight: 800; color: var(--muted); cursor: pointer;
+    }
+    .nav-btn.active { color: var(--ink); background: #fff8dc; border-top: 3px solid var(--gold); }
+    #navAdminBtn { display: none; }
+    #navAdminBtn.visible { display: flex; }
+  </style>
+</head>
+<body>
+
+  <div class="top-bar">
+    <div class="profile-pill">
+      <div class="avatar">🐦</div>
+      <div class="profile-meta">
+        <b id="uiName">Farmer</b>
+        <span id="uiMeta">ID: ...</span>
+      </div>
+    </div>
+    <button class="btn-gold" style="padding:6px 11px;font-size:12px;" onclick="claimWelcome()">🎁 +1,000</button>
+  </div>
+
+  <div class="balances">
+    <div class="bal-box" onclick="openTab('packs')">
+      <div class="bal-left">
+        <span style="font-size:20px;">🪙</span>
+        <div><div class="bal-val" id="uiCoins">0</div><div class="bal-lbl">COINS</div></div>
+      </div>
+      <span style="font-size:12px;font-weight:900;color:var(--green-d);">+Buy</span>
+    </div>
+    <div class="bal-box" onclick="openTab('wallet')">
+      <div class="bal-left">
+        <span style="font-size:20px;">🥚</span>
+        <div><div class="bal-val" id="uiEggs">0</div><div class="bal-lbl">EGGS</div></div>
+      </div>
+      <span style="font-size:12px;font-weight:900;color:#1d4ed8;">Withdraw</span>
+    </div>
+  </div>
+
+  <!-- 1. FARM TAB -->
+  <section id="screen-farm" class="screen active">
+    <div class="farm-scene">
+      <svg viewBox="0 0 400 520" width="100%" height="100%" preserveAspectRatio="none" style="position:absolute;inset:0;pointer-events:none;">
+        <path d="M120 260 C125 330, 100 390, 112 490 L166 490 C154 390, 178 330, 165 260 Z" fill="#e5be85" stroke="#b58950" stroke-width="2"/>
+        <ellipse cx="95" cy="255" rx="64" ry="12" fill="rgba(0,0,0,0.22)"/>
+        <rect x="36" y="175" width="118" height="74" rx="8" fill="#cf452f" stroke="#42120b" stroke-width="2.4"/>
+        <path d="M26 178 L95 144 L164 178 L156 188 L95 158 L34 188 Z" fill="#7c3a2a" stroke="#38140c" stroke-width="2.2"/>
+        <ellipse cx="320" cy="375" rx="62" ry="34" fill="#65a30d" stroke="#365314" stroke-width="2.2"/>
+        <ellipse cx="320" cy="375" rx="54" ry="28" fill="#0ea5e9" stroke="#0369a1" stroke-width="2"/>
+      </svg>
+
+      <div class="roaming-bird" id="bSlot0" style="left:28%;top:268px;" onclick="tapBird()"></div>
+      <div class="roaming-bird" id="bSlot1" style="left:52%;top:292px;" onclick="tapBird()"></div>
+      <div class="roaming-bird" id="bSlot2" style="left:66%;top:350px;" onclick="tapBird()"></div>
+      <div class="roaming-bird" id="bSlot3" style="left:22%;top:372px;" onclick="tapBird()"></div>
+
+      <div class="empty-cta" id="emptyCta">
+        <b>Start Your Bird Farm!</b>
+        <p style="font-size:12px;color:var(--muted);margin:4px 0 10px;">Claim your <b>1,000 Welcome Coins</b> and buy <b>1 bird</b> to start laying eggs.</p>
+        <div class="grid-2">
+          <button class="btn-gold" onclick="claimWelcome()">🎁 Claim 1,000</button>
+          <button class="btn-green" onclick="openTab('packs')">🐦 Buy 1 Bird</button>
+        </div>
+      </div>
+
+      <div class="collect-dock">
+        <div class="rate-box">
+          <b id="uiRate">0 eggs/h</b>
+          <small><span id="uiBirdCount">0</span> Birds</small>
+        </div>
+        <button class="collect-btn" onclick="collectEggs()">
+          <span>🧺 Collect</span>
+          <span id="uiBasket">0 / 0</span>
+        </button>
+      </div>
+    </div>
+
+    <div style="padding:10px 14px 4px;">
+      <div class="card row-between">
+        <div>
+          <b>Welcome Bonus: 1,000 Coins</b>
+          <div style="font-size:12px;color:var(--muted);">Buy 1 bird in Packs using your welcome bonus.</div>
+        </div>
+        <button class="btn-gold" id="welcomeBtn" onclick="claimWelcome()">Claim</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- 2. PACKS TAB -->
+  <section id="screen-packs" class="screen">
+    <div class="banner">
+      <h2>Bird Packs</h2>
+      <p>Buy birds with your coins to produce eggs</p>
+    </div>
+    <div id="packsList"></div>
+  </section>
+
+  <!-- 3. TASKS TAB -->
+  <section id="screen-tasks" class="screen">
+    <div class="banner">
+      <h2>Daily Tasks</h2>
+      <p>Complete tasks & redeem promo codes for coins</p>
+    </div>
+
+    <div class="promo-card">
+      <b>🎟 Redeem Promo Code</b>
+      <div class="promo-row">
+        <input id="promoInput" placeholder="Enter promo code" />
+        <button class="btn-green" onclick="redeemPromo()">Redeem</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <b style="display:block;margin-bottom:8px;">📋 Available Tasks</b>
+      <div id="tasksList"></div>
+    </div>
+  </section>
+
+  <!-- 4. FRIENDS TAB -->
+  <section id="screen-friends" class="screen">
+    <div class="banner">
+      <h2>Friends & Referrals</h2>
+      <p>Invite friends & earn referral bonus coins</p>
+    </div>
+
+    <div class="card">
+      <b>🎁 Your Referral Link</b>
+      <div class="ref-box" id="refLinkBox">Loading...</div>
+      <div class="grid-2">
+        <button class="btn-green" onclick="copyRef()">📋 Copy Link</button>
+        <button class="btn-gold" onclick="shareRef()">✈ Share</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="grid-2" style="text-align:center;">
+        <div>
+          <small style="color:var(--muted);font-weight:700;">INVITED FRIENDS</small>
+          <div style="font-size:22px;font-weight:900;" id="refCount">0</div>
+        </div>
+        <div>
+          <small style="color:var(--muted);font-weight:700;">REFERRAL BONUS</small>
+          <div style="font-size:22px;font-weight:900;color:var(--green-d);">+250 / friend</div>
+        </div>
+      </div>
+      <div id="invitedList" style="font-size:12px;margin-top:10px;"></div>
+    </div>
+  </section>
+
+  <!-- 5. WALLET & WITHDRAW TAB -->
+  <section id="screen-wallet" class="screen">
+    <div class="banner">
+      <h2>Wallet & Withdraw</h2>
+      <p>Withdraw your eggs & check request status</p>
+    </div>
+
+    <div class="card" style="text-align:center;">
+      <small style="color:var(--muted);font-weight:700;">AVAILABLE EGGS</small>
+      <div style="font-size:28px;font-weight:900;margin:4px 0;">🥚 <span id="walletEggs">0</span></div>
+      <small style="color:var(--muted);">Min withdraw: 1,000 eggs</small>
+    </div>
+
+    <div class="card">
+      <b style="display:block;margin-bottom:6px;">💸 Withdraw Request</b>
+      <div class="grid-3">
+        <button class="pill-opt active" id="wm-GRAM" onclick="setWithdrawMethod('GRAM')">GRAM</button>
+        <button class="pill-opt" id="wm-TON" onclick="setWithdrawMethod('TON')">TON</button>
+        <button class="pill-opt" id="wm-USDT" onclick="setWithdrawMethod('USDT')">USDT</button>
+      </div>
+      <input id="wdAmount" class="field" type="number" min="1000" placeholder="Eggs amount (min 1000)" />
+      <input id="wdAddress" class="field" placeholder="Wallet address or Telegram @username" />
+      <button class="btn-gold" style="width:100%;" onclick="submitWithdraw()">↑ Submit Withdraw</button>
+    </div>
+
+    <div class="card">
+      <b style="display:block;margin-bottom:6px;">Withdrawals</b>
+      <div id="withdrawList" style="font-size:12px;"></div>
+    </div>
+
+    <div class="card">
+      <b style="display:block;margin-bottom:6px;">History</b>
+      <div id="historyList" style="font-size:12px;"></div>
+    </div>
+  </section>
+
+  <!-- 6. ADMIN PANEL TAB -->
+  <section id="screen-admin" class="screen">
+    <div class="banner">
+      <h2>Admin Panel</h2>
+      <p>Promo codes, tasks, users & withdrawals</p>
+    </div>
+
+    <div class="card">
+      <b>🎟 Generate Promo Code</b>
+      <div class="grid-2" style="margin-top:8px;">
+        <input id="admPromoCode" class="field" placeholder="Code (optional)" />
+        <input id="admPromoReward" class="field" type="number" value="500" placeholder="Reward coins" />
+      </div>
+      <div class="grid-2">
+        <input id="admPromoUses" class="field" type="number" value="20" placeholder="Uses count" />
+        <button class="btn-green" style="height:38px;" onclick="adminCreatePromo()">+ Create Code</button>
+      </div>
+      <div id="admPromoList" style="font-size:12px;"></div>
+    </div>
+
+    <div class="card">
+      <b>📋 Manage Tasks</b>
+      <input id="admTaskTitle" class="field" placeholder="Task title (e.g. Join @mychannel)" style="margin-top:8px;" />
+      <div class="grid-2">
+        <input id="admTaskUrl" class="field" placeholder="https://t.me/..." value="https://t.me/telegram" />
+        <input id="admTaskReward" class="field" type="number" value="150" placeholder="Reward coins" />
+      </div>
+      <button class="btn-gold" style="width:100%;margin-bottom:8px;" onclick="adminCreateTask()">+ Add Task</button>
+      <div id="admTaskList" style="font-size:12px;"></div>
+    </div>
+
+    <div class="card">
+      <b>💸 Withdraw Requests</b>
+      <div id="admWithdrawList" style="font-size:12px;margin-top:6px;"></div>
+    </div>
+
+    <div class="card">
+      <b>👥 User Control</b>
+      <input id="admTargetId" class="field" placeholder="Target User ID" style="margin-top:8px;" />
+      <div class="grid-2">
+        <input id="admCoinsDelta" class="field" type="number" placeholder="Coins (+/-)" />
+        <input id="admEggsDelta" class="field" type="number" placeholder="Eggs (+/-)" />
+      </div>
+      <div class="grid-2">
+        <button class="btn-green" onclick="adminAdjustUser(false)">Update Balance</button>
+        <button class="btn-danger" onclick="adminAdjustUser(true)">Ban / Unban</button>
+      </div>
+      <div id="admUsersList" style="font-size:12px;margin-top:8px;"></div>
+    </div>
+  </section>
+
+  <nav class="bottom-nav" id="bottomNav">
+    <button class="nav-btn active" data-tab="farm" onclick="openTab('farm')"><span>🏡</span>Farm</button>
+    <button class="nav-btn" data-tab="packs" onclick="openTab('packs')"><span>🌾</span>Packs</button>
+    <button class="nav-btn" data-tab="tasks" onclick="openTab('tasks')"><span>📋</span>Tasks</button>
+    <button class="nav-btn" data-tab="friends" onclick="openTab('friends')"><span>🎁</span>Friends</button>
+    <button class="nav-btn" data-tab="wallet" onclick="openTab('wallet')"><span>👛</span>Wallet</button>
+    <button class="nav-btn" id="navAdminBtn" data-tab="admin" onclick="openTab('admin')"><span>🛡️</span>Admin</button>
+  </nav>
+
+  <script>
+    const ADMIN_ID = "5330848428";
+    const tg = window.Telegram?.WebApp;
+    if (tg) { tg.ready(); tg.expand(); }
+
+    const tgUser = tg?.initDataUnsafe?.user || null;
+    const startParam =
+      tg?.initDataUnsafe?.start_param ||
+      new URLSearchParams(window.location.search).get("start") ||
+      "";
+
+    const userId = String(tgUser?.id || ADMIN_ID);
+    const isAdmin = userId === ADMIN_ID;
+
+    const BIRDS = [
+      { id: "yellow", name: "Golden Finch", color: "#facc15", rate: 12, cost: 1000 },
+      { id: "green", name: "Meadow Warbler", color: "#22c55e", rate: 30, cost: 2500 },
+      { id: "red", name: "Crimson Cardinal", color: "#ef4444", rate: 80, cost: 7000 },
+      { id: "blue", name: "Sky Bluejay", color: "#3b82f6", rate: 240, cost: 20000 }
+    ];
+
+    let appData = {
+      botUsername: "BirdsEmpireBot",
+      user: {
+        id: userId,
+        firstName: tgUser?.first_name || "Farmer",
+        username: tgUser?.username || "player",
+        coins: 0,
+        welcomeClaimed: false,
+        eggs: 0,
+        basketEggs: 0,
+        basketHours: 8,
+        birds: { yellow: 0, green: 0, red: 0, blue: 0 },
+        completedTasks: [],
+        referrals: [],
+        history: []
+      },
+      promoCodes: [],
+      tasks: [],
+      withdrawals: [],
+      allUsers: []
+    };
+
+    let wdMethod = "GRAM";
+
+    function birdSvg(color, size = 54) {
+      return `
+        <svg width="${size}" height="${size}" viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg">
+          <ellipse cx="32" cy="56" rx="14" ry="4" fill="rgba(0,0,0,0.22)"/>
+          <ellipse cx="32" cy="36" rx="17" ry="16" fill="${color}" stroke="#162517" stroke-width="2.2"/>
+          <path d="M29 20 C27 12, 33 12, 34 18 C36 12, 42 13, 39 20 Z" fill="${color}" stroke="#162517" stroke-width="1.8"/>
+          <circle cx="37" cy="31" r="4.2" fill="#fff" stroke="#162517" stroke-width="1.3"/>
+          <circle cx="38" cy="31" r="2.2" fill="#0f172a"/>
+          <polygon points="46,33 56,36 46,40" fill="#fb923c" stroke="#162517" stroke-width="1.6"/>
+        </svg>
+      `;
+    }
+
+    function notify(msg) {
+      if (tg?.showPopup) tg.showPopup({ title: "Birds Empire", message: msg, buttons: [{ type: "ok" }] });
+      else alert(msg);
+    }
+
+    function openTab(tab) {
+      document.querySelectorAll(".screen").forEach(s => s.classList.remove("active"));
+      document.querySelectorAll(".nav-btn").forEach(b => b.classList.toggle("active", b.dataset.tab === tab));
+      document.getElementById("screen-" + tab).classList.add("active");
+    }
+
+    function getRate() {
+      return BIRDS.reduce((sum, b) => sum + (appData.user.birds?.[b.id] || 0) * b.rate, 0);
+    }
+
+    function getBirdCount() {
+      return Object.values(appData.user.birds || {}).reduce((a, b) => a + b, 0);
+    }
+
+    function getCap() {
+      return getRate() * (appData.user.basketHours || 8);
+    }
+
+    function getRefLink() {
+      const botName = appData.botUsername || "BirdsEmpireBot";
+      return `https://t.me/${botName}?start=${userId}`;
+    }
+
+    async function apiCall(action, payload = {}) {
+      const res = await fetch("/api/state", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action,
+          userId,
+          firstName: tgUser?.first_name || "Farmer",
+          username: tgUser?.username || "player",
+          payload
+        })
+      });
+      const data = await res.json();
+      if (!data.ok) {
+        notify(data.error || "Request failed.");
+        return null;
+      }
+      appData = data;
+      render();
+      return data;
+    }
+
+    async function loadInitial() {
+      try {
+        const res = await fetch(
+          `/api/state?userId=${encodeURIComponent(userId)}&referrerId=${encodeURIComponent(startParam)}&firstName=${encodeURIComponent(tgUser?.first_name || "Farmer")}&username=${encodeURIComponent(tgUser?.username || "player")}`
+        );
+        const data = await res.json();
+        if (data.ok) {
+          appData = data;
+          render();
+        }
+      } catch (_) {
+        render();
+      }
+    }
+
+    function claimWelcome() { apiCall("claim_welcome"); }
+    function buyBird(birdId, cost) { apiCall("buy_bird", { birdId, qty: 1, cost }); }
+    function redeemPromo() {
+      const code = document.getElementById("promoInput").value.trim();
+      if (!code) return notify("Enter promo code.");
+      apiCall("redeem_promo", { code });
+      document.getElementById("promoInput").value = "";
+    }
+    function completeTask(taskId) { apiCall("complete_task", { taskId }); }
+    function setWithdrawMethod(m) {
+      wdMethod = m;
+      ["GRAM", "TON", "USDT"].forEach(x => document.getElementById("wm-" + x).classList.toggle("active", x === m));
+    }
+    function submitWithdraw() {
+      const amount = Number(document.getElementById("wdAmount").value || 0);
+      const address = document.getElementById("wdAddress").value.trim();
+      apiCall("withdraw", { amount, method: wdMethod, address });
+    }
+    function tapBird() {
+      if (getBirdCount() <= 0) return notify("Buy 1 bird first using your 1,000 welcome coins.");
+      const cap = getCap();
+      if (appData.user.basketEggs < cap) {
+        appData.user.basketEggs = Math.min(cap, appData.user.basketEggs + 1);
+        render();
+      }
+    }
+    function collectEggs() {
+      const amt = Math.floor(appData.user.basketEggs || 0);
+      if (amt <= 0) return notify("No eggs in basket yet.");
+      apiCall("collect_eggs", { eggs: amt });
+    }
+
+    function copyRef() {
+      const link = getRefLink();
+      navigator.clipboard?.writeText(link);
+      notify("Referral link copied:\n" + link);
+    }
+
+    function shareRef() {
+      const link = getRefLink();
+      const shareUrl = `https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent("Join Birds Empire and claim 1,000 welcome coins!")}`;
+      if (tg?.openTelegramLink) tg.openTelegramLink(shareUrl);
+      else window.open(shareUrl, "_blank");
+    }
+
+    function adminCreatePromo() {
+      apiCall("admin_create_promo", {
+        code: document.getElementById("admPromoCode").value.trim(),
+        reward: Number(document.getElementById("admPromoReward").value || 500),
+        usesLeft: Number(document.getElementById("admPromoUses").value || 20)
+      });
+      document.getElementById("admPromoCode").value = "";
+    }
+    function adminCreateTask() {
+      apiCall("admin_create_task", {
+        title: document.getElementById("admTaskTitle").value.trim(),
+        url: document.getElementById("admTaskUrl").value.trim(),
+        reward: Number(document.getElementById("admTaskReward").value || 150)
+      });
+      document.getElementById("admTaskTitle").value = "";
+    }
+    function adminDeleteTask(taskId) { apiCall("admin_delete_task", { taskId }); }
+    function adminSetWithdraw(withdrawId, status) { apiCall("admin_withdraw_status", { withdrawId, status }); }
+    function adminAdjustUser(toggleBan) {
+      const targetUserId = document.getElementById("admTargetId").value.trim() || userId;
+      const coinsDelta = Number(document.getElementById("admCoinsDelta").value || 0);
+      const eggsDelta = Number(document.getElementById("admEggsDelta").value || 0);
+      const existing = (appData.allUsers || []).find(x => x.id === targetUserId);
+      apiCall("admin_adjust_user", {
+        targetUserId,
+        coinsDelta: coinsDelta || undefined,
+        eggsDelta: eggsDelta || undefined,
+        banned: toggleBan ? !(existing?.banned) : undefined
+      });
+    }
+
+    function render() {
+      const u = appData.user || {};
+      const count = getBirdCount();
+      const rate = getRate();
+      const cap = getCap();
+
+      document.getElementById("bottomNav").classList.toggle("has-admin", isAdmin);
+      document.getElementById("navAdminBtn").classList.toggle("visible", isAdmin);
+      document.getElementById("uiName").textContent = u.firstName || "Farmer";
+      document.getElementById("uiMeta").textContent = `ID: ${u.id}${isAdmin ? " • ADMIN" : ""}`;
+      document.getElementById("uiCoins").textContent = Number(u.coins || 0).toLocaleString();
+      document.getElementById("uiEggs").textContent = Number(u.eggs || 0).toLocaleString();
+      document.getElementById("walletEggs").textContent = Number(u.eggs || 0).toLocaleString();
+
+      document.getElementById("uiRate").textContent = `${rate} eggs/h`;
+      document.getElementById("uiBirdCount").textContent = count;
+      document.getElementById("uiBasket").textContent = `${Math.floor(u.basketEggs || 0)} / ${cap}`;
+      document.getElementById("emptyCta").style.display = count === 0 ? "block" : "none";
+      document.getElementById("welcomeBtn").textContent = u.welcomeClaimed ? "✓ Claimed" : "Claim";
+
+      const slots = ["bSlot0", "bSlot1", "bSlot2", "bSlot3"];
+      const ownedTypes = [];
+      BIRDS.forEach(b => {
+        for (let i = 0; i < (u.birds?.[b.id] || 0); i++) ownedTypes.push(b.color);
+      });
+      slots.forEach((id, idx) => {
+        const el = document.getElementById(id);
+        if (idx < ownedTypes.length) {
+          el.style.display = "grid";
+          el.innerHTML = birdSvg(ownedTypes[idx], 54);
+        } else {
+          el.style.display = "none";
+          el.innerHTML = "";
+        }
+      });
+
+      document.getElementById("packsList").innerHTML = BIRDS.map(b => `
+        <div class="pack-card">
+          <div class="pack-left">
+            <div class="pack-art">${birdSvg(b.color, 52)}</div>
+            <div>
+              <b>${b.name}</b> <small>(Owned: ${u.birds?.[b.id] || 0})</small><br>
+              <span class="egg-tag">🥚 ${b.rate} eggs/h</span>
+              <div style="font-size:12px;font-weight:800;margin-top:4px;">🪙 ${b.cost.toLocaleString()}</div>
+            </div>
+          </div>
+          <button class="btn-green" onclick="buyBird('${b.id}', ${b.cost})">Buy 1</button>
+        </div>
+      `).join("");
+
+      document.getElementById("tasksList").innerHTML = (appData.tasks || []).map(t => {
+        const done = (u.completedTasks || []).includes(t.id);
+        return `
+          <div class="row-between" style="padding:8px 0;border-bottom:1px solid #e2ecd6;">
+            <div><b>${t.title}</b><br><small style="color:var(--muted);">🪙 +${t.reward}</small></div>
+            ${done ? `<span style="color:var(--green-d);font-weight:900;">✓ Done</span>` : `<button class="btn-gold" onclick="completeTask('${t.id}')">Claim</button>`}
+          </div>
+        `;
+      }).join("");
+
+      const refs = u.referrals || [];
+      document.getElementById("refLinkBox").textContent = getRefLink();
+      document.getElementById("refCount").textContent = refs.length;
+      document.getElementById("invitedList").innerHTML = refs.length
+        ? refs.map(r => `<div class="row-between" style="padding:5px 0;border-bottom:1px solid #e2ecd6;"><span>@${r.username || r.id}</span><b>+250 🪙</b></div>`).join("")
+        : `<div style="color:var(--muted);">No friends invited yet.</div>`;
+
+      document.getElementById("withdrawList").innerHTML = (appData.withdrawals || []).length
+        ? appData.withdrawals.map(w => `
+          <div class="row-between" style="padding:6px 0;border-bottom:1px solid #e2ecd6;">
+            <div><b>${w.amount} 🥚 (${w.method})</b><br><small style="color:var(--muted);">${w.address} • ${w.time}</small></div>
+            <b>${w.status}</b>
+          </div>
+        `).join("")
+        : `<div style="color:var(--muted);">No withdrawals yet.</div>`;
+
+      document.getElementById("historyList").innerHTML = (u.history || []).length
+        ? u.history.map(h => `
+          <div class="row-between" style="padding:6px 0;border-bottom:1px solid #e2ecd6;">
+            <span>${h.title} <small style="color:var(--muted);">(${h.time})</small></span>
+            <b>${h.delta}</b>
+          </div>
+        `).join("")
+        : `<div style="color:var(--muted);">No activity yet.</div>`;
+
+      if (isAdmin) {
+        document.getElementById("admPromoList").innerHTML = (appData.promoCodes || []).map(p => `
+          <div class="row-between" style="padding:5px 0;border-bottom:1px solid #e2ecd6;">
+            <span><b>${p.code}</b> (+${p.reward} 🪙)</span>
+            <span>Uses left: ${p.usesLeft}</span>
+          </div>
+        `).join("");
+
+        document.getElementById("admTaskList").innerHTML = (appData.tasks || []).map(t => `
+          <div class="row-between" style="padding:5px 0;border-bottom:1px solid #e2ecd6;">
+            <span><b>${t.title}</b> (+${t.reward} 🪙)</span>
+            <button class="btn-danger" onclick="adminDeleteTask('${t.id}')">Delete</button>
+          </div>
+        `).join("");
+
+        document.getElementById("admWithdrawList").innerHTML = (appData.withdrawals || []).map(w => `
+          <div class="row-between" style="padding:6px 0;border-bottom:1px solid #e2ecd6;">
+            <div><b>${w.id}</b> • ${w.amount} 🥚 (${w.method})<br><small>User: ${w.userId} | ${w.address} | ${w.status}</small></div>
+            <div style="display:flex;gap:4px;">
+              <button class="btn-green" style="padding:5px 8px;font-size:11px;" onclick="adminSetWithdraw('${w.id}','Approved')">Approve</button>
+              <button class="btn-danger" onclick="adminSetWithdraw('${w.id}','Rejected')">Reject</button>
+            </div>
+          </div>
+        `).join("");
+
+        document.getElementById("admUsersList").innerHTML = (appData.allUsers || []).map(usr => `
+          <div class="row-between" style="padding:5px 0;border-bottom:1px solid #e2ecd6;">
+            <span><b>${usr.id}</b> (@${usr.username}) ${usr.banned ? "[BANNED]" : ""}</span>
+            <span>🪙 ${usr.coins} | 🥚 ${usr.eggs}</span>
+          </div>
+        `).join("");
+      }
+    }
+
+    setInterval(() => {
+      const cap = getCap();
+      const perSec = getRate() / 3600;
+      if (perSec > 0 && (appData.user.basketEggs || 0) < cap) {
+        appData.user.basketEggs = Math.min(cap, (appData.user.basketEggs || 0) + perSec);
+        render();
+      }
+    }, 1000);
+
+    loadInitial();
+  </script>
+</body>
+</html>
