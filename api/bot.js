@@ -1,7 +1,9 @@
 const BOT_TOKEN = process.env.BOT_TOKEN || "9287124035:AAFGsuqIJaVD_fERThEwYBkF3Gaf2pmD6eY";
 const ADMIN_ID = Number(process.env.ADMIN_ID || "5330848428");
 
-async function tgApi(method, payload) {
+let cachedBotUsername = null;
+
+async function tgApi(method, payload = {}) {
   const res = await fetch(`https://api.telegram.org/bot${BOT_TOKEN}/${method}`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -10,9 +12,19 @@ async function tgApi(method, payload) {
   return res.json();
 }
 
+async function getBotUsername() {
+  if (cachedBotUsername) return cachedBotUsername;
+  const me = await tgApi("getMe");
+  if (me?.ok && me.result?.username) {
+    cachedBotUsername = me.result.username;
+  }
+  return cachedBotUsername || "BirdsEmpireBot";
+}
+
 export default async function handler(req, res) {
   if (req.method === "GET") {
-    return res.status(200).json({ ok: true, bot: "Birds Empire Bot Active" });
+    const username = await getBotUsername();
+    return res.status(200).json({ ok: true, bot: username });
   }
 
   if (req.method !== "POST") {
