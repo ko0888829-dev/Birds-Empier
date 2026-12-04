@@ -403,10 +403,24 @@
     <div id="panel-sponsored" style="display:none;">
       <div class="card">
         <b>📢 Promote Your Channel or Bot</b>
-        <small style="display:block;color:var(--muted);margin:3px 0 8px;">Fee: 1,000 Coins per sponsored task</small>
-        <input id="spTitleInput" class="input-field" placeholder="Task title (e.g. Join @MyChannel)" />
-        <input id="spUrlInput" class="input-field" placeholder="https://t.me/your_channel" />
-        <button class="btn-gold" style="width:100%;" onclick="createSponsoredTask()">+ Create a Task (1,000 🪙 Fee)</button>
+        <small style="display:block;color:var(--muted);margin:3px 0 8px;">
+          Requires at least 1 deposit • Fee: <b>2 USDT</b> (BEP20)
+        </small>
+
+        <div id="sponsorLockNotice" style="display:none;background:rgba(244,63,94,0.14);border:1px solid rgba(244,63,94,0.4);border-radius:12px;padding:9px 11px;font-size:12px;color:#fda4af;margin-bottom:8px;">
+          You need a deposit first to create a sponsored task. Go to <b>Wallet → Deposit</b>.
+        </div>
+
+        <div id="sponsorFormArea">
+          <div class="flex-between" style="margin-bottom:6px;">
+            <div class="addr-box" style="flex:1;" id="spUsdtAddr">0x70F058D08130B62dDfB46C8163f905Bc8f73142D</div>
+            <button class="btn-emerald" onclick="copySponsorAddr()">Copy</button>
+          </div>
+          <input id="spTitleInput" class="input-field" placeholder="Task title (e.g. Join @MyChannel)" />
+          <input id="spUrlInput" class="input-field" placeholder="https://t.me/your_channel" />
+          <input id="spTxInput" class="input-field" placeholder="2 USDT payment TX hash / note" />
+          <button class="btn-gold" style="width:100%;" onclick="createSponsoredTask()">+ Create a Task (2 USDT Fee)</button>
+        </div>
       </div>
 
       <div class="card">
@@ -458,7 +472,7 @@
       <small style="color:#a7f3d0;font-weight:800;letter-spacing:0.6px;">AVAILABLE EGGS BALANCE</small>
       <div style="font-size:30px;font-weight:900;margin:4px 0;">🥚 <span id="walletEggs">0</span></div>
       <div style="font-size:12px;color:#d1fae5;font-weight:700;">
-        Coins: <span id="walletCoins">0</span> 🪙 • <span id="minWithdrawNote">First withdraw: 13 Eggs</span>
+        Coins: <span id="walletCoins">0</span> 🪙 • <span id="minWithdrawNote">First withdraw: 14 Eggs</span>
       </div>
     </div>
 
@@ -511,10 +525,13 @@
 
     <!-- WITHDRAW BOX -->
     <div class="card" id="withdrawBox" style="display:none;">
-      <div class="flex-between" style="margin-bottom:8px;">
+      <div class="flex-between" style="margin-bottom:6px;">
         <b>💸 Withdraw (Paid in GRAM • Fee 5%)</b>
         <button class="toast-close" onclick="toggleWalletPanel(null)">✕</button>
       </div>
+      <small style="display:block;color:var(--gold);font-weight:700;margin-bottom:8px;" id="wdRuleSummary">
+        1st withdraw: min 14 eggs • Free user after: 1 GRAM (125,000 eggs) • Deposited user: min 14,400 eggs
+      </small>
 
       <div class="grid-3">
         <button class="chip-opt active" id="wm-GRAM" onclick="setWithdrawMethod('GRAM')">GRAM</button>
@@ -523,7 +540,7 @@
       </div>
 
       <input id="wdAddress" class="input-field" placeholder="TON wallet address (UQ... or EQ...) or @username" />
-      <input id="wdAmount" class="input-field" type="number" min="1" value="13" oninput="updateWithdrawCalc()" placeholder="Enter eggs amount" />
+      <input id="wdAmount" class="input-field" type="number" min="1" value="14" oninput="updateWithdrawCalc()" placeholder="Enter eggs amount" />
 
       <div class="grid-4">
         <button class="chip-opt" onclick="setWdPct(0.25)">25%</button>
@@ -535,7 +552,7 @@
       <div class="calc-box">
         <div class="calc-row">
           <span>Amount</span>
-          <b id="wdCalcAmount">13 🥚</b>
+          <b id="wdCalcAmount">14 🥚</b>
         </div>
         <div class="calc-row">
           <span>Fee (5%)</span>
@@ -543,7 +560,7 @@
         </div>
         <div class="calc-row">
           <span>You will receive</span>
-          <b style="color:var(--gold);" id="wdCalcGram">0.000096 GRAM</b>
+          <b style="color:var(--gold);" id="wdCalcGram">0.000104 GRAM</b>
         </div>
       </div>
 
@@ -661,6 +678,9 @@
     const ADMIN_ID = "5330848428";
     const BOT_USERNAME = "Bd_Empier_Bot";
     const EGG_TO_GRAM = 0.000008;
+    const MIN_EGGS_FOR_FREE_AFTER_FIRST = Math.ceil(1 / EGG_TO_GRAM); // 125,000 eggs = 1 GRAM
+    const MIN_EGGS_FOR_DEPOSITED = 14400;
+    const FIRST_WITHDRAW_MIN_EGGS = 14;
     const DAILY_REWARDS = [30, 40, 50, 60, 70, 80, 100];
     const DEPOSIT_ADDRS = {
       GRAM: "UQCg13M8s3ZgaNINOKLm_av5AoNEXOYcAYJdgb-vGo6ath83",
@@ -702,6 +722,8 @@
         dailyStreak: 0,
         lastDailyLoginAt: 0,
         withdrawCount: 0,
+        hasDeposited: false,
+        totalDepositedUsd: 0,
         birds: { yellow: 0, green: 0, red: 0, blue: 0, eagle: 0 },
         completedTasks: [],
         dailyTaskClaims: {},
@@ -783,6 +805,11 @@
       notify(`Copied ${depNet} address:\n` + addr);
     }
 
+    function copySponsorAddr() {
+      navigator.clipboard?.writeText(DEPOSIT_ADDRS.USDT);
+      notify("Copied USDT (BEP20) fee address:\n" + DEPOSIT_ADDRS.USDT);
+    }
+
     async function submitDeposit() {
       const txHash = document.getElementById("depTxInput").value.trim() || "Submitted from Mini App";
       const res = await apiCall("submit_deposit", { coins: depCoins, method: depNet, txHash });
@@ -790,6 +817,13 @@
         document.getElementById("depTxInput").value = "";
         notify(`Deposit request sent (${depCoins.toLocaleString()} coins via ${depNet}).`);
       }
+    }
+
+    function getCurrentMinWithdrawEggs() {
+      const u = appData.user || {};
+      if ((Number(u.withdrawCount) || 0) === 0) return FIRST_WITHDRAW_MIN_EGGS;
+      if (u.hasDeposited || Number(u.totalDepositedUsd || 0) > 0) return MIN_EGGS_FOR_DEPOSITED;
+      return MIN_EGGS_FOR_FREE_AFTER_FIRST;
     }
 
     function setWdPct(pct) {
@@ -898,11 +932,13 @@
     async function createSponsoredTask() {
       const title = document.getElementById("spTitleInput").value.trim();
       const url = document.getElementById("spUrlInput").value.trim();
-      const res = await apiCall("create_sponsored_task", { title, url });
+      const txHash = document.getElementById("spTxInput").value.trim();
+      const res = await apiCall("create_sponsored_task", { title, url, txHash });
       if (res?.ok) {
         document.getElementById("spTitleInput").value = "";
         document.getElementById("spUrlInput").value = "";
-        notify("Sponsored task created (-1,000 coins fee)!");
+        document.getElementById("spTxInput").value = "";
+        notify("Sponsored task submitted (2 USDT fee)!");
       }
     }
     function claimSponsoredTask(taskId, url) {
@@ -995,10 +1031,14 @@
       document.getElementById("walletEggs").textContent = Number(u.eggs || 0).toLocaleString();
       document.getElementById("walletCoins").textContent = Number(u.coins || 0).toLocaleString();
 
+      const minWd = getCurrentMinWithdrawEggs();
       const isFirstWd = (Number(u.withdrawCount) || 0) === 0;
+      const isDepUser = Boolean(u.hasDeposited || Number(u.totalDepositedUsd || 0) > 0);
       document.getElementById("minWithdrawNote").textContent = isFirstWd
-        ? "First withdraw: 13 Eggs"
-        : "Min withdraw: 1,000 Eggs";
+        ? "First withdraw: 14 Eggs"
+        : isDepUser
+          ? "Min withdraw: 14,400 Eggs"
+          : "Free user min: 1 GRAM (125,000 Eggs)";
 
       document.getElementById("miningRing").style.setProperty("--prog", `${pct}%`);
       document.getElementById("ringEggs").textContent = basketVal.toLocaleString();
@@ -1009,6 +1049,11 @@
       document.getElementById("topWelcomeBtn").style.display = claimed ? "none" : "inline-block";
       document.getElementById("welcomeCard").style.display = claimed ? "none" : "flex";
 
+      // Sponsored unlock status (must have deposited)
+      const canSponsor = Boolean(isDepUser || isAdmin);
+      document.getElementById("sponsorLockNotice").style.display = canSponsor ? "none" : "block";
+      document.getElementById("sponsorFormArea").style.display = canSponsor ? "block" : "none";
+
       // 7-day Daily Login grid
       const streak = Number(u.dailyStreak || 0);
       const lastLogin = Number(u.lastDailyLoginAt || 0);
@@ -1017,7 +1062,7 @@
 
       document.getElementById("dailyStreakGrid").innerHTML = DAILY_REWARDS.map((rew, idx) => {
         const dayNum = idx + 1;
-        const isDone = !loginReady && dayNum <= streak || loginReady && dayNum <= streak && streak < 7;
+        const isDone = (!loginReady && dayNum <= streak) || (loginReady && dayNum <= streak && streak < 7);
         const isNext = loginReady && idx === nextDayIndex;
         const cls = isNext ? "day-box next" : isDone ? "day-box claimed" : "day-box";
         return `<div class="${cls}">Day ${dayNum}<b>+${rew}</b></div>`;
