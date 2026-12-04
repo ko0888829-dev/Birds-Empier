@@ -5,7 +5,10 @@ const ADMIN_ID = Number(process.env.ADMIN_ID || "5330848428");
 const BOT_USERNAME = "Bd_Empier_Bot";
 const PROMO_CHANNEL = "@G15Am";
 
-const BIRD_RATES = { yellow: 12, green: 30, red: 80, blue: 240 };
+const BIRD_RATES = { yellow: 12, green: 30, red: 80, blue: 240, eagle: 500 };
+const EGG_TO_GRAM = 0.000008;
+const DAILY_REWARDS = [30, 40, 50, 60, 70, 80, 100];
+const SPONSOR_CREATE_FEE = 1000;
 
 function defaultUser(id, firstName = "Farmer", username = "player", referredBy = null) {
   return {
@@ -19,8 +22,10 @@ function defaultUser(id, firstName = "Farmer", username = "player", referredBy =
     basketEggs: 0,
     basketHours: 8,
     lastTick: Date.now(),
-    lastDailyRewardAt: 0,
-    birds: { yellow: 0, green: 0, red: 0, blue: 0 },
+    dailyStreak: 0,
+    lastDailyLoginAt: 0,
+    withdrawCount: 0,
+    birds: { yellow: 0, green: 0, red: 0, blue: 0, eagle: 0 },
     completedTasks: [],
     dailyTaskClaims: {},
     referrals: [],
@@ -31,7 +36,7 @@ function defaultUser(id, firstName = "Farmer", username = "player", referredBy =
 }
 
 function syncBasket(u, now = Date.now()) {
-  if (!u.birds) u.birds = { yellow: 0, green: 0, red: 0, blue: 0 };
+  if (!u.birds) u.birds = { yellow: 0, green: 0, red: 0, blue: 0, eagle: 0 };
   const ratePerHour = Object.entries(BIRD_RATES).reduce(
     (sum, [k, r]) => sum + (Number(u.birds[k]) || 0) * r,
     0
@@ -104,13 +109,20 @@ async function ensureBootstrapped() {
   let tasks = await readPath("bird_farm/tasks", null);
   if (!Array.isArray(tasks) || tasks.length === 0) {
     tasks = [
-      { id: "ch_1", category: "sponsor", title: "Promocode Channel (@G15Am)", url: "https://t.me/G15Am", reward: 150 },
-      { id: "ch_2", category: "sponsor", title: "Join Official Channel", url: "https://t.me/G15Am", reward: 250 },
-      { id: "dt_1", category: "daily", title: "Share Bird Farm with Friends", url: `https://t.me/${BOT_USERNAME}`, reward: 150 }
+      { id: "dt_1", category: "daily", title: "Share Bird Farm with Friends", url: `https://t.me/${BOT_USERNAME}`, reward: 50 },
+      { id: "dt_2", category: "daily", title: "Check in on Promo Channel (@G15Am)", url: "https://t.me/G15Am", reward: 30 },
+      { id: "tk_1", category: "tasks", title: "Join Official Channel (@G15Am)", url: "https://t.me/G15Am", reward: 150 },
+      { id: "tk_2", category: "tasks", title: "Promocode Channel Updates", url: "https://t.me/G15Am", reward: 250 }
     ];
     await writePath("bird_farm/tasks", tasks);
   } else {
-    tasks = tasks.map(t => ({ ...t, category: t.category || "sponsor" }));
+    tasks = tasks.map(t => ({ ...t, category: t.category || "tasks" }));
+  }
+
+  let sponsoredTasks = await readPath("bird_farm/sponsoredTasks", null);
+  if (!Array.isArray(sponsoredTasks)) {
+    sponsoredTasks = [];
+    await writePath("bird_farm/sponsoredTasks", sponsoredTasks);
   }
 
   let withdrawals = await readPath("bird_farm/withdrawals", null);
@@ -131,7 +143,7 @@ async function ensureBootstrapped() {
     await writePath("bird_farm/users", users);
   }
 
-  return { users, promoCodes, tasks, withdrawals, deposits };
+  return { users, promoCodes, tasks, sponsoredTasks, withdrawals, deposits };
 }
 
 export default async function handler(req, res) {
@@ -186,6 +198,7 @@ export default async function handler(req, res) {
         user: dbState.users[uid],
         promoCodes: dbState.promoCodes,
         tasks: dbState.tasks,
+        sponsoredTasks: dbState.sponsoredTasks,
         withdrawals: isAdmin
           ? dbState.withdrawals.filter(w => !w.adminDismissed)
           : dbState.withdrawals.filter(w => w.userId === uid),
@@ -232,18 +245,29 @@ export default async function handler(req, res) {
         break;
       }
 
-      case "claim_daily_reward": {
+      case "claim_daily_login": {
         const oneDayMs = 24 * 60 * 60 * 1000;
-        const lastAt = Number(u.lastDailyRewardAt || 0);
-        if (now - lastAt < oneDayMs) {
+        const twoDaysMs = 48 * 60 * 60 * 1000;
+        const lastAt = Number(u.lastDailyLoginAt || 0);
+
+        if (lastAt > 0 && now - lastAt < oneDayMs) {
           const remHours = Math.max(1, Math.ceil((oneDayMs - (now - lastAt)) / (60 * 60 * 1000)));
-          return res.status(400).json({ ok: false, error: `Daily reward already claimed. Come back in ~${remHours}h.` });
+          return res.status(400).json({ ok: false, error: `Daily login already claimed. Next in ~${remHours}h.` });
         }
-        const dailyBonus = 300;
-        u.lastDailyRewardAt = now;
-        u.coins = (Number(u.coins) || 0) + dailyBonus;
+
+        let nextStreak = Number(u.dailyStreak || 0);
+        if (lastAt === 0 || now - lastAt <= twoDaysMs) {
+          nextStreak = (nextStreak % 7) + 1;
+        } else {
+          nextStreak = 1;
+        }
+
+        const reward = DAILY_REWARDS[nextStreak - 1] || 30;
+        u.dailyStreak = nextStreak;
+        u.lastDailyLoginAt = now;
+        u.coins = (Number(u.coins) || 0) + reward;
         u.history = [
-          { title: "Daily Reward", delta: `+${dailyBonus} 🪙`, time: new Date().toLocaleTimeString() },
+          { title: `Daily Login Day ${nextStreak}`, delta: `+${reward} 🪙`, time: new Date().toLocaleTimeString() },
           ...(u.history || [])
         ].slice(0, 25);
         await writePath(`bird_farm/users/${uid}`, u);
@@ -257,7 +281,7 @@ export default async function handler(req, res) {
           return res.status(400).json({ ok: false, error: "Insufficient coins to purchase this bird." });
         }
         u.coins -= total;
-        u.birds = u.birds || { yellow: 0, green: 0, red: 0, blue: 0 };
+        u.birds = u.birds || { yellow: 0, green: 0, red: 0, blue: 0, eagle: 0 };
         u.birds[birdId] = (u.birds[birdId] || 0) + Number(qty);
         u.history = [
           { title: `Bought ${qty}x ${birdId}`, delta: `-${total} 🪙`, time: new Date().toLocaleTimeString() },
@@ -384,7 +408,7 @@ export default async function handler(req, res) {
       case "complete_task": {
         const task = dbState.tasks.find(t => t.id === payload.taskId);
         if (!task) return res.status(404).json({ ok: false, error: "Task could not be found." });
-        const cat = task.category || "sponsor";
+        const cat = task.category || "tasks";
         const oneDayMs = 24 * 60 * 60 * 1000;
 
         if (cat === "daily") {
@@ -415,20 +439,89 @@ export default async function handler(req, res) {
         break;
       }
 
+      case "create_sponsored_task": {
+        const title = String(payload.title || "").trim();
+        const url = String(payload.url || "").trim();
+        if (!title || !url.startsWith("http")) {
+          return res.status(400).json({ ok: false, error: "Please enter a valid title and link (https://...)." });
+        }
+        if ((Number(u.coins) || 0) < SPONSOR_CREATE_FEE) {
+          return res.status(400).json({ ok: false, error: `Creating a sponsored task costs ${SPONSOR_CREATE_FEE.toLocaleString()} coins.` });
+        }
+        u.coins -= SPONSOR_CREATE_FEE;
+        const spTask = {
+          id: "sp_" + Date.now(),
+          ownerId: uid,
+          ownerName: u.username || u.firstName,
+          title,
+          url,
+          reward: 100,
+          createdAt: new Date().toLocaleTimeString()
+        };
+        dbState.sponsoredTasks.unshift(spTask);
+        u.history = [
+          { title: `Sponsored: ${title}`, delta: `-${SPONSOR_CREATE_FEE} 🪙`, time: spTask.createdAt },
+          ...(u.history || [])
+        ].slice(0, 25);
+
+        await writePath("bird_farm/sponsoredTasks", dbState.sponsoredTasks);
+        await writePath(`bird_farm/users/${uid}`, u);
+        break;
+      }
+
+      case "claim_sponsored_task": {
+        const sp = dbState.sponsoredTasks.find(s => s.id === payload.taskId);
+        if (!sp) return res.status(404).json({ ok: false, error: "Sponsored task not found." });
+        u.completedTasks = u.completedTasks || [];
+        if (!u.completedTasks.includes(sp.id)) {
+          u.completedTasks.push(sp.id);
+          u.coins += Number(sp.reward || 100);
+          u.history = [
+            { title: `[Sponsored] ${sp.title}`, delta: `+${sp.reward || 100} 🪙`, time: new Date().toLocaleTimeString() },
+            ...(u.history || [])
+          ].slice(0, 25);
+          await writePath(`bird_farm/users/${uid}`, u);
+        }
+        break;
+      }
+
       case "withdraw": {
-        const amount = Number(payload.amount || 0);
+        const amount = Math.floor(Number(payload.amount || 0));
         const method = String(payload.method || "GRAM");
         const address = String(payload.address || "").trim();
-        if (amount < 1000) return res.status(400).json({ ok: false, error: "Minimum withdrawal is 1,000 eggs." });
-        if (u.eggs < amount) return res.status(400).json({ ok: false, error: "Not enough eggs in your balance." });
-        if (!address) return res.status(400).json({ ok: false, error: "Please enter a valid wallet address or @username." });
+        const isFirstWithdraw = (Number(u.withdrawCount) || 0) === 0;
+        const minReq = isFirstWithdraw ? 13 : 1000;
+
+        if (amount < minReq) {
+          return res.status(400).json({
+            ok: false,
+            error: isFirstWithdraw
+              ? "First withdrawal minimum is 13 eggs."
+              : "Minimum withdrawal is 1,000 eggs."
+          });
+        }
+        if (u.eggs < amount) {
+          return res.status(400).json({ ok: false, error: "Not enough eggs in your balance." });
+        }
+        if (!address) {
+          return res.status(400).json({ ok: false, error: "Please enter a valid wallet address or @username." });
+        }
+
+        const feeEggs = Math.max(0, Math.round(amount * 0.05));
+        const netEggs = Math.max(0, amount - feeEggs);
+        const gramAmount = Number((netEggs * EGG_TO_GRAM).toFixed(6));
 
         u.eggs -= amount;
+        u.withdrawCount = (Number(u.withdrawCount) || 0) + 1;
+
         const reqItem = {
           id: "WD_" + Date.now().toString().slice(-6),
           userId: uid,
           username: u.username,
           amount,
+          feeEggs,
+          netEggs,
+          gramAmount,
           method,
           address,
           status: "Pending",
@@ -437,7 +530,7 @@ export default async function handler(req, res) {
         };
         dbState.withdrawals.unshift(reqItem);
         u.history = [
-          { title: `Withdraw ${method}`, delta: `-${amount} 🥚`, time: reqItem.time },
+          { title: `Withdraw ${gramAmount} GRAM (${method})`, delta: `-${amount} 🥚`, time: reqItem.time },
           ...(u.history || [])
         ].slice(0, 25);
 
@@ -448,7 +541,8 @@ export default async function handler(req, res) {
           `💸 <b>New Withdraw Request (@${BOT_USERNAME})</b>\n` +
           `• ID: <code>${reqItem.id}</code>\n` +
           `• User: <code>${uid}</code> (@${u.username})\n` +
-          `• Amount: <b>${amount} Eggs</b> (${method})\n` +
+          `• Amount: <b>${amount} Eggs</b> (Fee 5%: -${feeEggs} 🥚)\n` +
+          `• Receive: <b>${gramAmount} GRAM</b> (${method})\n` +
           `• Address: <code>${address}</code>`
         );
         break;
@@ -475,7 +569,7 @@ export default async function handler(req, res) {
         const title = String(payload.title || "").trim();
         const url = String(payload.url || "https://t.me/G15Am").trim();
         const reward = Math.max(10, Number(payload.reward || 150));
-        const category = payload.category === "daily" ? "daily" : "sponsor";
+        const category = payload.category === "daily" ? "daily" : "tasks";
         if (!title) return res.status(400).json({ ok: false, error: "Task title is required." });
         dbState.tasks.unshift({ id: "task_" + Date.now(), category, title, url, reward });
         await writePath("bird_farm/tasks", dbState.tasks);
@@ -527,6 +621,7 @@ export default async function handler(req, res) {
       user: dbState.users[uid],
       promoCodes: dbState.promoCodes,
       tasks: dbState.tasks,
+      sponsoredTasks: dbState.sponsoredTasks,
       withdrawals: isAdmin
         ? dbState.withdrawals.filter(w => !w.adminDismissed)
         : dbState.withdrawals.filter(w => w.userId === uid),
