@@ -37,7 +37,6 @@
       overflow-x: hidden;
     }
 
-    /* Quick Check / Welcome Modal */
     .modal-backdrop {
       position: fixed; inset: 0; z-index: 80;
       background: rgba(3, 10, 7, 0.84);
@@ -185,6 +184,12 @@
       border-radius: 18px; padding: 14px; margin-bottom: 12px;
     }
 
+    .ref-claim-banner {
+      background: linear-gradient(135deg, rgba(251, 191, 36, 0.18), rgba(16, 185, 129, 0.14));
+      border: 1px solid rgba(251, 191, 36, 0.45);
+      border-radius: 16px; padding: 12px; margin-bottom: 12px;
+    }
+
     .wallet-hero {
       background: linear-gradient(135deg, #123626, #0b2017);
       border: 1px solid rgba(16, 185, 129, 0.35);
@@ -220,6 +225,13 @@
       background: rgba(0, 0, 0, 0.28); color: #fff; padding: 1px 6px;
       border-radius: 999px; font-size: 10px; font-weight: 900;
     }
+
+    .status-pill {
+      padding: 3px 8px; border-radius: 999px; font-size: 10.5px; font-weight: 900;
+    }
+    .status-processing { background: rgba(251, 191, 36, 0.18); color: var(--gold); }
+    .status-paid { background: rgba(16, 185, 129, 0.2); color: #6ee7b7; }
+    .status-rejected { background: rgba(244, 63, 94, 0.2); color: #fda4af; }
 
     .btn-emerald {
       background: linear-gradient(135deg, var(--accent), var(--accent-2));
@@ -309,7 +321,6 @@
 </head>
 <body>
 
-  <!-- Quick Check + Welcome Claim Modal -->
   <div class="modal-backdrop" id="welcomeModal">
     <div class="modal-card">
       <div class="modal-badge">QUICK CHECK • REAL FARMER</div>
@@ -418,7 +429,7 @@
   <section id="screen-tasks" class="screen">
     <div class="page-title">
       <h2>Tasks & Promo</h2>
-      <p>Daily login, verified tasks & sponsored promotion</p>
+      <p>Daily login, share 3 chats, bio check & sponsored tasks</p>
     </div>
 
     <div class="card">
@@ -454,18 +465,24 @@
       </div>
 
       <div class="card">
-        <b style="display:block;margin-bottom:6px;">🔄 Every Day (Verified)</b>
+        <div class="flex-between" style="margin-bottom:8px;">
+          <b>🔄 Every Day (Share 3 Chats & Tasks)</b>
+          <button class="btn-emerald" onclick="shareToChat()">✈ Share (<span id="shareProgText">0/3</span>)</button>
+        </div>
         <div id="dailyTasksList"></div>
       </div>
     </div>
 
     <div id="panel-tasks" style="display:none;">
       <div class="card">
-        <b style="display:block;margin-bottom:4px;">📋 Verified Tasks</b>
+        <b style="display:block;margin-bottom:4px;">📋 Bio Link & Verified Tasks</b>
         <small style="display:block;color:var(--muted);margin-bottom:6px;">
-          Checked automatically: bird purchase, bio link & referrals
+          Enter your bio link (e.g. https://t.me/Bd_Empier_Bot?start=...) & save to verify
         </small>
-        <input id="bioCheckInput" class="input-field" placeholder="Paste your Telegram Bio (e.g. https://t.me/Bd_Empier_Bot)" />
+        <div class="flex-between" style="margin-bottom:6px;">
+          <input id="bioCheckInput" class="input-field" style="margin-bottom:0;" placeholder="Your Bio link (t.me/Bd_Empier_Bot)" />
+          <button class="btn-emerald" onclick="saveBioLink()">Save</button>
+        </div>
         <div id="normalTasksList"></div>
       </div>
     </div>
@@ -504,6 +521,18 @@
     <div class="page-title">
       <h2>Friends & Referral</h2>
       <p>Line 1: 5% • Line 2: 3% • Line 3: 1% (after invitee claims Daily Login)</p>
+    </div>
+
+    <div class="ref-claim-banner" id="refClaimBox">
+      <div class="flex-between">
+        <div>
+          <small style="color:var(--gold);font-weight:900;">REFERRAL REWARDS READY</small>
+          <div style="font-size:20px;font-weight:900;color:var(--gold);">🪙 <span id="pendingRefCoins">0</span></div>
+          <small style="display:block;color:var(--muted);" id="pendingRefDetail">Unlocks after invitee claims Daily Login</small>
+        </div>
+        <button class="btn-gold" id="btnClaimRef" onclick="claimReferralRewards()">🎁 Claim</button>
+      </div>
+      <div id="pendingRefItemsList" style="margin-top:6px;"></div>
     </div>
 
     <div class="card">
@@ -667,13 +696,17 @@
     </div>
 
     <div class="card">
-      <b style="display:block;margin-bottom:6px;">Withdrawals & Deposits</b>
-      <div id="withdrawList"></div>
+      <b style="display:block;margin-bottom:6px;">📤 Withdraw History (Processing / Paid)</b>
+      <div id="withdrawHistoryList"></div>
+    </div>
+
+    <div class="card">
+      <b style="display:block;margin-bottom:6px;">💳 Deposit Requests</b>
       <div id="depositList"></div>
     </div>
 
     <div class="card">
-      <b style="display:block;margin-bottom:6px;">Transaction History</b>
+      <b style="display:block;margin-bottom:6px;">📜 Transaction History</b>
       <div id="historyList"></div>
     </div>
   </section>
@@ -709,6 +742,7 @@
         <input id="admTaskReward" class="input-field" type="number" value="150" placeholder="Reward coins" />
       </div>
       <select id="admTaskCheck" class="input-field">
+        <option value="share_3_chats">Check: Share to 3 Chats Today</option>
         <option value="bought_bird">Check: Bought a Bird</option>
         <option value="bio_link">Check: Bio Link</option>
         <option value="name_bot">Check: Bot Name in Name/Username</option>
@@ -782,7 +816,7 @@
     const resolvedFirstName = fullNameFromTg || String(urlParams.get("firstName") || "").trim() || "Farmer";
     const resolvedUsername = String(tgUser?.username || urlParams.get("username") || "").replace(/^@/, "").trim() || `user_${userId}`;
     const resolvedPhotoUrl = String(tgUser?.photo_url || urlParams.get("photoUrl") || "").trim();
-    const resolvedBio = String(urlParams.get("bio") || "").trim();
+    const resolvedBio = String(urlParams.get("bio") || localStorage.getItem(`be_bio_${userId}`) || "").trim();
 
     const BIRDS = [
       { id: "yellow", name: "Golden Finch", icon: "🐤", rate: 12, cost: 1000 },
@@ -794,6 +828,7 @@
 
     let appData = {
       botUsername: BOT_USERNAME,
+      readyTaskIds: [],
       user: {
         id: userId,
         firstName: resolvedFirstName,
@@ -808,6 +843,9 @@
         lastTick: Date.now(),
         dailyStreak: 0,
         lastDailyLoginAt: 0,
+        dailyShareCount: 0,
+        pendingRefCoins: 0,
+        pendingRefItems: [],
         refCoinsEarned: 0,
         refTopupsCount: 0,
         line1Count: 0,
@@ -919,6 +957,32 @@
       });
     }
 
+    async function shareToChat() {
+      const link = getRefLink();
+      const shareUrl = `https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent("Join Birds Empire and claim 1,000 welcome coins!")}`;
+      if (tg?.openTelegramLink) tg.openTelegramLink(shareUrl);
+      else window.open(shareUrl, "_blank");
+
+      const res = await apiCall("record_share_chat");
+      if (res?.ok) {
+        const cnt = Number(res.user?.dailyShareCount || 0);
+        notify(cnt >= 3 ? "Shared to 3/3 chats! You can Claim your reward now." : `Shared to ${cnt}/3 chats today.`);
+      }
+    }
+
+    async function saveBioLink() {
+      const bioVal = document.getElementById("bioCheckInput").value.trim();
+      if (!bioVal) return notify("Please paste your Bio link first.", true);
+      localStorage.setItem(`be_bio_${userId}`, bioVal);
+      const res = await apiCall("save_bio", { bio: bioVal });
+      if (res?.ok) notify("Bio link saved! Checking task status...");
+    }
+
+    async function claimReferralRewards() {
+      const res = await apiCall("claim_referral_rewards");
+      if (res?.ok) notify("Referral rewards claimed into your coins!");
+    }
+
     function onCreateTaskClick() {
       const u = appData.user || {};
       const hasDep = Boolean(u.hasDeposited || Number(u.totalDepositedUsd || 0) > 0 || isAdmin);
@@ -1018,7 +1082,7 @@
     function getRefLink() { return `https://t.me/${BOT_USERNAME}?start=${userId}`; }
 
     async function apiCall(action, payload = {}) {
-      const bioInput = document.getElementById("bioCheckInput")?.value?.trim() || resolvedBio;
+      const bioInput = document.getElementById("bioCheckInput")?.value?.trim() || appData.user?.bio || resolvedBio;
       const res = await fetch("/api/state", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -1056,6 +1120,10 @@
         const data = await res.json();
         if (data.ok) {
           appData = data;
+          const bioField = document.getElementById("bioCheckInput");
+          if (bioField && !bioField.value && appData.user?.bio) {
+            bioField.value = appData.user.bio;
+          }
           render();
           if (!appData.user?.welcomeClaimed && !modalShownOnce) {
             modalShownOnce = true;
@@ -1118,7 +1186,7 @@
       const amount = Number(document.getElementById("wdAmount").value || 0);
       const address = document.getElementById("wdAddress").value.trim();
       const res = await apiCall("withdraw", { amount, method: wdMethod, address });
-      if (res?.ok) notify("Withdrawal request submitted!");
+      if (res?.ok) notify("Withdrawal request submitted (Processing)!");
     }
     async function collectEggs() {
       const amt = Math.floor(Number(appData.user.basketEggs || 0));
@@ -1174,10 +1242,22 @@
       });
     }
 
+    function renderWithdrawStatusPill(status) {
+      const st = String(status || "Processing");
+      if (/paid|approved/i.test(st)) {
+        return `<span class="status-pill status-paid">Paid</span>`;
+      }
+      if (/reject/i.test(st)) {
+        return `<span class="status-pill status-rejected">Rejected</span>`;
+      }
+      return `<span class="status-pill status-processing">Processing</span>`;
+    }
+
     function render() {
       const u = appData.user || {};
       const now = Date.now();
       const oneDayMs = 24 * 60 * 60 * 1000;
+      const readyIds = new Set(appData.readyTaskIds || []);
       const rate = getRate();
       const cap = getCap();
       const claimed = Boolean(u.welcomeClaimed);
@@ -1213,6 +1293,9 @@
 
       const canSponsor = Boolean(isDepUser || isAdmin);
       document.getElementById("sponsorFormArea").style.display = (canSponsor && sponsorFormOpen) ? "block" : "none";
+
+      const shareCnt = Math.min(3, Number(u.dailyShareCount || 0));
+      document.getElementById("shareProgText").textContent = `${shareCnt}/3`;
 
       const streak = Number(u.dailyStreak || 0);
       const lastLogin = Number(u.lastDailyLoginAt || 0);
@@ -1271,12 +1354,16 @@
         ? dailyTasks.map(t => {
             const lastC = Number(u.dailyTaskClaims?.[t.id] || 0);
             const doneToday = (now - lastC) < oneDayMs;
+            const ready = readyIds.has(t.id);
+            const extra = t.checkType === "share_3_chats" ? ` (${shareCnt}/3)` : "";
             return `
               <div class="flex-between list-divider">
-                <div><b>${t.title}</b><br><small style="color:var(--muted);">🪙 +${t.reward} • Verified</small></div>
+                <div><b>${t.title}${extra}</b><br><small style="color:var(--muted);">🪙 +${t.reward}</small></div>
                 ${doneToday
                   ? `<span style="color:var(--accent);font-weight:900;">✓ Done</span>`
-                  : `<button class="btn-gold" onclick="completeTask('${t.id}')">Go</button>`}
+                  : ready
+                    ? `<button class="btn-gold" onclick="completeTask('${t.id}')">Claim</button>`
+                    : `<button class="btn-emerald" onclick="completeTask('${t.id}')">Go</button>`}
               </div>
             `;
           }).join("")
@@ -1285,13 +1372,16 @@
       document.getElementById("normalTasksList").innerHTML = normalTasks.length
         ? normalTasks.map(t => {
             const done = (u.completedTasks || []).includes(t.id);
+            const ready = readyIds.has(t.id);
             const extra = t.checkType === "invite_3" ? ` (${(u.referrals || []).length}/3)` : "";
             return `
               <div class="flex-between list-divider">
-                <div><b>${t.title}${extra}</b><br><small style="color:var(--muted);">🪙 +${t.reward} • Checked</small></div>
+                <div><b>${t.title}${extra}</b><br><small style="color:var(--muted);">🪙 +${t.reward}</small></div>
                 ${done
                   ? `<span style="color:var(--accent);font-weight:900;">✓ Done</span>`
-                  : `<button class="btn-gold" onclick="completeTask('${t.id}')">Claim</button>`}
+                  : ready
+                    ? `<button class="btn-gold" onclick="completeTask('${t.id}')">Claim</button>`
+                    : `<button class="btn-emerald" onclick="completeTask('${t.id}')">Go</button>`}
               </div>
             `;
           }).join("")
@@ -1311,6 +1401,22 @@
           }).join("")
         : `<div style="color:var(--muted);font-size:12px;">No sponsored tasks yet. Create one above!</div>`;
 
+      const pendingRef = Number(u.pendingRefCoins || 0);
+      const pendingItems = u.pendingRefItems || [];
+      document.getElementById("pendingRefCoins").textContent = pendingRef.toLocaleString();
+      document.getElementById("btnClaimRef").disabled = pendingRef <= 0;
+      document.getElementById("pendingRefDetail").textContent = pendingRef > 0
+        ? "Ready to claim into your Coins balance"
+        : "Unlocks after invitee claims Daily Login";
+      document.getElementById("pendingRefItemsList").innerHTML = pendingItems.length
+        ? pendingItems.map(it => `
+          <div class="flex-between list-divider">
+            <span>${it.label}</span>
+            <b style="color:var(--gold);">+${Number(it.amount).toLocaleString()} 🪙</b>
+          </div>
+        `).join("")
+        : "";
+
       const refs = u.referrals || [];
       document.getElementById("refLinkBox").textContent = getRefLink();
       document.getElementById("refCoinsEarned").textContent = Number(u.refCoinsEarned || 0).toLocaleString();
@@ -1323,14 +1429,18 @@
         ? refs.map(r => `<div class="flex-between list-divider"><span>@${r.username || r.id}</span><b>Line 1 • 5%</b></div>`).join("")
         : `<div style="color:var(--muted);font-size:12px;">No friends invited yet.</div>`;
 
-      document.getElementById("withdrawList").innerHTML = (appData.withdrawals || []).length
+      document.getElementById("withdrawHistoryList").innerHTML = (appData.withdrawals || []).length
         ? appData.withdrawals.map(w => `
           <div class="flex-between list-divider">
-            <div><b>${w.gramAmount ?? (w.amount * EGG_TO_GRAM).toFixed(6)} GRAM</b> <small style="color:var(--muted);">(${w.amount} 🥚 • ${w.method})</small><br><small style="color:var(--muted);">${w.address} • ${w.time}</small></div>
-            <b>${w.status}</b>
+            <div>
+              <b>${w.gramAmount ?? (w.amount * EGG_TO_GRAM).toFixed(6)} GRAM</b>
+              <small style="color:var(--muted);">(${Number(w.amount).toLocaleString()} 🥚 • ${w.method})</small><br>
+              <small style="color:var(--muted);">${w.address} • ${w.time}</small>
+            </div>
+            ${renderWithdrawStatusPill(w.status)}
           </div>
         `).join("")
-        : "";
+        : `<div style="color:var(--muted);font-size:12px;">No withdrawals yet.</div>`;
 
       document.getElementById("depositList").innerHTML = (appData.deposits || []).length
         ? appData.deposits.map(d => `
@@ -1339,7 +1449,7 @@
             <b>${d.status}</b>
           </div>
         `).join("")
-        : "";
+        : `<div style="color:var(--muted);font-size:12px;">No deposits yet.</div>`;
 
       document.getElementById("historyList").innerHTML = (u.history || []).length
         ? u.history.map(h => `
@@ -1382,7 +1492,7 @@
             <div class="flex-between list-divider">
               <div><b>${w.id}</b> • ${w.amount} 🥚 (${w.gramAmount ?? (w.amount * EGG_TO_GRAM).toFixed(6)} GRAM)<br><small style="color:var(--muted);">User ${w.userId} • ${w.address} • ${w.status}</small></div>
               <div style="display:flex;gap:4px;">
-                <button class="btn-emerald" style="padding:5px 8px;font-size:11px;" onclick="adminSetWithdraw('${w.id}','Approved')">Approve</button>
+                <button class="btn-emerald" style="padding:5px 8px;font-size:11px;" onclick="adminSetWithdraw('${w.id}','Paid')">Paid</button>
                 <button class="btn-danger" onclick="adminSetWithdraw('${w.id}','Rejected')">Reject</button>
               </div>
             </div>
