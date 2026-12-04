@@ -316,9 +316,19 @@
   <section id="screen-tasks" class="screen">
     <div class="page-title">
       <h2>Tasks & Promo</h2>
-      <p>Redeem promo codes from @G15Am and complete tasks</p>
+      <p>Daily rewards, daily tasks, sponsor channels & promo codes</p>
     </div>
 
+    <!-- DAILY REWARD -->
+    <div class="card flex-between">
+      <div>
+        <b>🎁 Daily Rewards (+300 🪙)</b>
+        <small style="display:block;color:var(--muted);" id="dailyRewardStatus">Available every 24 hours</small>
+      </div>
+      <button class="btn-gold" id="btnDailyReward" onclick="claimDailyReward()">Claim</button>
+    </div>
+
+    <!-- PROMO CODE -->
     <div class="card">
       <b style="display:block;margin-bottom:8px;">🎟 Redeem Promo Code</b>
       <div class="flex-between">
@@ -327,9 +337,16 @@
       </div>
     </div>
 
+    <!-- DAILY TASKS -->
     <div class="card">
-      <b style="display:block;margin-bottom:6px;">📋 Tasks</b>
-      <div id="tasksList"></div>
+      <b style="display:block;margin-bottom:6px;">📅 Daily Tasks</b>
+      <div id="dailyTasksList"></div>
+    </div>
+
+    <!-- SPONSOR CHANNELS -->
+    <div class="card">
+      <b style="display:block;margin-bottom:6px;">📢 Sponsor Channels</b>
+      <div id="sponsorTasksList"></div>
     </div>
   </section>
 
@@ -382,7 +399,7 @@
       <button class="btn-blue" id="btnShowWithdraw" onclick="toggleWalletPanel('withdraw')">↑ Withdraw</button>
     </div>
 
-    <!-- DEPOSIT BOX (HIDDEN UNTIL CLICKED) -->
+    <!-- DEPOSIT BOX -->
     <div class="card" id="depositBox" style="display:none;">
       <div class="flex-between" style="margin-bottom:4px;">
         <b>🪙 Deposit Coins ($1.00 = 10,000 Coins)</b>
@@ -399,7 +416,6 @@
         <button class="chip-opt" data-pkg="500000" onclick="selectPkg(500000)">500K ($50)</button>
       </div>
 
-      <!-- SEPARATE GRAM & USDT CARDS -->
       <div class="net-card active" id="net-GRAM" onclick="selectNet('GRAM')">
         <div>
           <b>💎 GRAM (TON Network)</b><br>
@@ -425,7 +441,7 @@
       <button class="btn-gold" style="width:100%;" onclick="submitDeposit()">Confirm Deposit Request</button>
     </div>
 
-    <!-- WITHDRAW BOX (HIDDEN UNTIL CLICKED) -->
+    <!-- WITHDRAW BOX -->
     <div class="card" id="withdrawBox" style="display:none;">
       <div class="flex-between" style="margin-bottom:8px;">
         <b>💸 New Withdrawal (Min 1,000 Eggs)</b>
@@ -500,12 +516,16 @@
     </div>
 
     <div class="card">
-      <b>📋 Tasks Manager</b>
-      <input id="admTaskTitle" class="input-field" placeholder="Task title" style="margin-top:8px;" />
+      <b>📋 Tasks Manager (Daily Task / Sponsor Channel)</b>
+      <input id="admTaskTitle" class="input-field" placeholder="Task or channel title" style="margin-top:8px;" />
       <div class="grid-2">
-        <input id="admTaskUrl" class="input-field" value="https://t.me/G15Am" placeholder="URL" />
+        <select id="admTaskCat" class="input-field">
+          <option value="sponsor">Sponsor Channel</option>
+          <option value="daily">Daily Task (24h)</option>
+        </select>
         <input id="admTaskReward" class="input-field" type="number" value="150" placeholder="Reward coins" />
       </div>
+      <input id="admTaskUrl" class="input-field" value="https://t.me/G15Am" placeholder="Channel / Link URL" />
       <button class="btn-gold" style="width:100%;margin-bottom:8px;" onclick="adminCreateTask()">+ Add Task</button>
       <div id="admTaskList"></div>
     </div>
@@ -583,8 +603,10 @@
         basketEggs: 0,
         basketHours: 8,
         lastTick: Date.now(),
+        lastDailyRewardAt: 0,
         birds: { yellow: 0, green: 0, red: 0, blue: 0 },
         completedTasks: [],
+        dailyTaskClaims: {},
         referrals: [],
         history: []
       },
@@ -729,6 +751,10 @@
     }
 
     function claimWelcome() { if (!appData.user?.welcomeClaimed) apiCall("claim_welcome"); }
+    async function claimDailyReward() {
+      const res = await apiCall("claim_daily_reward");
+      if (res?.ok) notify("Claimed +300 coins Daily Reward!");
+    }
     function buyBird(birdId, cost) { apiCall("buy_bird", { birdId, qty: 1, cost }); }
     function redeemPromo() {
       const code = document.getElementById("promoInput").value.trim();
@@ -736,7 +762,13 @@
       apiCall("redeem_promo", { code });
       document.getElementById("promoInput").value = "";
     }
-    function completeTask(taskId) { apiCall("complete_task", { taskId }); }
+    function completeTask(taskId, url) {
+      if (url && url.startsWith("http")) {
+        if (tg?.openTelegramLink && url.includes("t.me/")) tg.openTelegramLink(url);
+        else window.open(url, "_blank");
+      }
+      apiCall("complete_task", { taskId });
+    }
     function setWithdrawMethod(m) {
       wdMethod = m;
       ["GRAM", "TON", "USDT"].forEach(x => document.getElementById("wm-" + x).classList.toggle("active", x === m));
@@ -778,6 +810,7 @@
     function adminCreateTask() {
       apiCall("admin_create_task", {
         title: document.getElementById("admTaskTitle").value.trim(),
+        category: document.getElementById("admTaskCat").value,
         url: document.getElementById("admTaskUrl").value.trim(),
         reward: Number(document.getElementById("admTaskReward").value || 150)
       });
@@ -801,6 +834,8 @@
 
     function render() {
       const u = appData.user || {};
+      const now = Date.now();
+      const oneDayMs = 24 * 60 * 60 * 1000;
       const rate = getRate();
       const cap = getCap();
       const claimed = Boolean(u.welcomeClaimed);
@@ -825,6 +860,22 @@
       document.getElementById("topWelcomeBtn").style.display = claimed ? "none" : "inline-block";
       document.getElementById("welcomeCard").style.display = claimed ? "none" : "flex";
 
+      // Daily reward status
+      const lastDaily = Number(u.lastDailyRewardAt || 0);
+      const dailyReady = (now - lastDaily) >= oneDayMs;
+      const btnDaily = document.getElementById("btnDailyReward");
+      const statusDaily = document.getElementById("dailyRewardStatus");
+      if (dailyReady) {
+        btnDaily.disabled = false;
+        btnDaily.textContent = "Claim";
+        statusDaily.textContent = "Ready to claim today (+300 coins)";
+      } else {
+        const remHours = Math.max(1, Math.ceil((oneDayMs - (now - lastDaily)) / (60 * 60 * 1000)));
+        btnDaily.disabled = true;
+        btnDaily.textContent = "Claimed";
+        statusDaily.textContent = `Next daily reward in ~${remHours}h`;
+      }
+
       updateReinvestPreview();
 
       const birdChips = BIRDS.filter(b => (u.birds?.[b.id] || 0) > 0)
@@ -843,15 +894,38 @@
         </div>
       `).join("");
 
-      document.getElementById("tasksList").innerHTML = (appData.tasks || []).map(t => {
-        const done = (u.completedTasks || []).includes(t.id);
-        return `
-          <div class="flex-between list-divider">
-            <div><b>${t.title}</b><br><small style="color:var(--muted);">🪙 +${t.reward}</small></div>
-            ${done ? `<span style="color:var(--accent);font-weight:900;">✓ Done</span>` : `<button class="btn-gold" onclick="completeTask('${t.id}')">Claim</button>`}
-          </div>
-        `;
-      }).join("");
+      const allTasks = appData.tasks || [];
+      const dailyTasks = allTasks.filter(t => t.category === "daily");
+      const sponsorTasks = allTasks.filter(t => (t.category || "sponsor") !== "daily");
+
+      document.getElementById("dailyTasksList").innerHTML = dailyTasks.length
+        ? dailyTasks.map(t => {
+            const lastC = Number(u.dailyTaskClaims?.[t.id] || 0);
+            const doneToday = (now - lastC) < oneDayMs;
+            return `
+              <div class="flex-between list-divider">
+                <div><b>${t.title}</b><br><small style="color:var(--muted);">🪙 +${t.reward} • 24h reset</small></div>
+                ${doneToday
+                  ? `<span style="color:var(--accent);font-weight:900;">✓ Done</span>`
+                  : `<button class="btn-gold" onclick="completeTask('${t.id}','${t.url || ""}')">Claim</button>`}
+              </div>
+            `;
+          }).join("")
+        : `<div style="color:var(--muted);font-size:12px;">No daily tasks right now.</div>`;
+
+      document.getElementById("sponsorTasksList").innerHTML = sponsorTasks.length
+        ? sponsorTasks.map(t => {
+            const done = (u.completedTasks || []).includes(t.id);
+            return `
+              <div class="flex-between list-divider">
+                <div><b>${t.title}</b><br><small style="color:var(--muted);">🪙 +${t.reward}</small></div>
+                ${done
+                  ? `<span style="color:var(--accent);font-weight:900;">✓ Done</span>`
+                  : `<button class="btn-gold" onclick="completeTask('${t.id}','${t.url || ""}')">Join & Claim</button>`}
+              </div>
+            `;
+          }).join("")
+        : `<div style="color:var(--muted);font-size:12px;">No sponsor channels right now.</div>`;
 
       const refs = u.referrals || [];
       document.getElementById("refLinkBox").textContent = getRefLink();
@@ -895,9 +969,9 @@
           </div>
         `).join("");
 
-        document.getElementById("admTaskList").innerHTML = (appData.tasks || []).map(t => `
+        document.getElementById("admTaskList").innerHTML = allTasks.map(t => `
           <div class="flex-between list-divider">
-            <span><b>${t.title}</b> (+${t.reward} 🪙)</span>
+            <span><b>${t.title}</b> <small style="color:var(--muted);">[${t.category === "daily" ? "Daily" : "Sponsor"}]</small> (+${t.reward} 🪙)</span>
             <button class="btn-danger" onclick="adminDeleteTask('${t.id}')">Delete</button>
           </div>
         `).join("");
@@ -912,17 +986,19 @@
               </div>
             </div>
           `).join("")
-          : `<div style="color:var(--muted);font-size:12px;">No deposit requests yet.</div>`;
+          : `<div style="color:var(--muted);font-size:12px;">No pending deposit requests.</div>`;
 
-        document.getElementById("admWithdrawList").innerHTML = (appData.withdrawals || []).map(w => `
-          <div class="flex-between list-divider">
-            <div><b>${w.id}</b> • ${w.amount} 🥚 (${w.method})<br><small style="color:var(--muted);">User ${w.userId} • ${w.address} • ${w.status}</small></div>
-            <div style="display:flex;gap:4px;">
-              <button class="btn-emerald" style="padding:5px 8px;font-size:11px;" onclick="adminSetWithdraw('${w.id}','Approved')">Approve</button>
-              <button class="btn-danger" onclick="adminSetWithdraw('${w.id}','Rejected')">Reject</button>
+        document.getElementById("admWithdrawList").innerHTML = (appData.withdrawals || []).length
+          ? appData.withdrawals.map(w => `
+            <div class="flex-between list-divider">
+              <div><b>${w.id}</b> • ${w.amount} 🥚 (${w.method})<br><small style="color:var(--muted);">User ${w.userId} • ${w.address} • ${w.status}</small></div>
+              <div style="display:flex;gap:4px;">
+                <button class="btn-emerald" style="padding:5px 8px;font-size:11px;" onclick="adminSetWithdraw('${w.id}','Approved')">Approve</button>
+                <button class="btn-danger" onclick="adminSetWithdraw('${w.id}','Rejected')">Reject</button>
+              </div>
             </div>
-          </div>
-        `).join("");
+          `).join("")
+          : `<div style="color:var(--muted);font-size:12px;">No pending withdraw requests.</div>`;
 
         document.getElementById("admUsersList").innerHTML = (appData.allUsers || []).map(usr => `
           <div class="flex-between list-divider">
