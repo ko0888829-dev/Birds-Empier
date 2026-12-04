@@ -12,7 +12,7 @@ async function tgApi(method, payload) {
 
 export default async function handler(req, res) {
   if (req.method === "GET") {
-    return res.status(200).json({ ok: true, bot: "Bird Farm Bot Webhook Active" });
+    return res.status(200).json({ ok: true, bot: "Bird Farm Bot Active (Firebase RTDB)" });
   }
 
   if (req.method !== "POST") {
@@ -35,9 +35,8 @@ export default async function handler(req, res) {
           text:
             `🐦 <b>Welcome to Bird Farm, ${firstName}!</b>\n\n` +
             `• Start with <b>0 birds</b> & claim <b>1,000 Welcome Coins</b>\n` +
-            `• Buy your first bird & collect eggs\n` +
-            `• Redeem promo codes, complete tasks & withdraw\n\n` +
-            `Admin ID: <code>${ADMIN_ID}</code>`,
+            `• Buy 1 bird to start earning eggs\n` +
+            `• Redeem promo codes, complete tasks & withdraw`,
           parse_mode: "HTML",
           reply_markup: {
             inline_keyboard: [
@@ -48,11 +47,11 @@ export default async function handler(req, res) {
       } else if (msg.text === "/admin" && Number(from.id) === ADMIN_ID) {
         await tgApi("sendMessage", {
           chat_id: chatId,
-          text: `🛡️ <b>Admin Control</b>\nOpen the Mini App and tap <b>Admin</b> tab to manage Promo Codes, Tasks, Users, and Withdrawals.`,
+          text: `🛡️ <b>Admin Panel</b>\nOpen the Mini App to manage Promo Codes, Tasks, Users & Withdrawals.`,
           parse_mode: "HTML",
           reply_markup: {
             inline_keyboard: [
-              [{ text: "🛡️ Open Admin Panel", web_app: { url: appUrl } }]
+              [{ text: "🛡️ Open Admin", web_app: { url: appUrl } }]
             ]
           }
         });
