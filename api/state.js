@@ -3,11 +3,12 @@ import { readPath, writePath } from "./_firebase.js";
 const BOT_TOKEN = process.env.BOT_TOKEN || "9287124035:AAFGsuqIJaVD_fERThEwYBkF3Gaf2pmD6eY";
 const ADMIN_ID = Number(process.env.ADMIN_ID || "5330848428");
 
-function defaultUser(id, firstName = "Farmer", username = "player") {
+function defaultUser(id, firstName = "Farmer", username = "player", referredBy = null) {
   return {
     id: String(id),
     firstName,
     username,
+    referredBy: referredBy || null,
     coins: 0,
     welcomeClaimed: false,
     eggs: 0,
@@ -15,6 +16,7 @@ function defaultUser(id, firstName = "Farmer", username = "player") {
     basketHours: 8,
     birds: { yellow: 0, green: 0, red: 0, blue: 0 },
     completedTasks: [],
+    referrals: [],
     banned: false,
     history: []
   };
@@ -25,11 +27,7 @@ async function notifyAdmin(text) {
     await fetch(`https://api.telegram.org/bot${BOT_TOKEN}/sendMessage`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        chat_id: ADMIN_ID,
-        text,
-        parse_mode: "HTML"
-      })
+      body: JSON.stringify({ chat_id: ADMIN_ID, text, parse_mode: "HTML" })
     });
   } catch (_) {}
 }
@@ -71,10 +69,34 @@ export default async function handler(req, res) {
 
     if (req.method === "GET") {
       const uid = String(req.query.userId || ADMIN_ID);
+      const refId = String(req.query.referrerId || "").trim();
+      const firstName = String(req.query.firstName || "Farmer");
+      const username = String(req.query.username || "player");
+
+      let changedUsers = false;
       if (!dbState.users[uid]) {
-        dbState.users[uid] = defaultUser(uid);
-        await writePath(`bird_farm/users/${uid}`, dbState.users[uid]);
+        const validRef = refId && refId !== uid && dbState.users[refId] ? refId : null;
+        dbState.users[uid] = defaultUser(uid, firstName, username, validRef);
+        changedUsers = true;
+
+        if (validRef) {
+          const inviter = dbState.users[validRef];
+          inviter.referrals = inviter.referrals || [];
+          if (!inviter.referrals.some(r => r.id === uid)) {
+            inviter.referrals.push({ id: uid, username });
+            inviter.coins += 250;
+            inviter.history = [{ title: `Referral @${username}`, delta: "+250 🪙", time: new Date().toLocaleTimeString() }, ...(inviter.history || [])].slice(0, 20);
+          }
+        }
+      } else {
+        dbState.users[uid].firstName = firstName;
+        dbState.users[uid].username = username;
       }
+
+      if (changedUsers) {
+        await writePath("bird_farm/users", dbState.users);
+      }
+
       const isAdmin = Number(uid) === ADMIN_ID;
       return res.status(200).json({
         ok: true,
@@ -204,7 +226,6 @@ export default async function handler(req, res) {
         break;
       }
 
-      // ADMIN ACTIONS
       case "admin_create_promo": {
         if (!isAdmin) return res.status(403).json({ ok: false, error: "Admin only." });
         const code = String(payload.code || "").trim().toUpperCase() || ("BIRD_" + Math.random().toString(36).slice(2, 6).toUpperCase());
