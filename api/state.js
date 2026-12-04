@@ -22,6 +22,7 @@ function defaultUser(id, firstName = "Farmer", username = "player", referredBy =
     birds: { yellow: 0, green: 0, red: 0, blue: 0 },
     completedTasks: [],
     referrals: [],
+    deposits: [],
     banned: false,
     history: []
   };
@@ -81,7 +82,13 @@ async function postPromoToChannel({ code, reward, usesLeft }) {
   return tgCall("sendMessage", {
     chat_id: PROMO_CHANNEL,
     text,
-    parse_mode: "HTML"
+    parse_mode: "HTML",
+    reply_markup: {
+      inline_keyboard: [
+        [{ text: "📋 Copy code", copy_text: { text: code } }],
+        [{ text: "🎁 Claim now in the game", url: `https://t.me/${BOT_USERNAME}` }]
+      ]
+    }
   });
 }
 
@@ -107,13 +114,19 @@ async function ensureBootstrapped() {
     await writePath("bird_farm/withdrawals", withdrawals);
   }
 
+  let deposits = await readPath("bird_farm/deposits", null);
+  if (!Array.isArray(deposits)) {
+    deposits = [];
+    await writePath("bird_farm/deposits", deposits);
+  }
+
   let users = await readPath("bird_farm/users", null);
   if (!users || typeof users !== "object") {
     users = {};
     await writePath("bird_farm/users", users);
   }
 
-  return { users, promoCodes, tasks, withdrawals };
+  return { users, promoCodes, tasks, withdrawals, deposits };
 }
 
 export default async function handler(req, res) {
@@ -142,7 +155,7 @@ export default async function handler(req, res) {
             inviter.history = [
               { title: `Referral @${username}`, delta: "+250 🪙", time: new Date().toLocaleTimeString() },
               ...(inviter.history || [])
-            ].slice(0, 20);
+            ].slice(0, 25);
           }
         }
       } else {
@@ -169,6 +182,7 @@ export default async function handler(req, res) {
         promoCodes: dbState.promoCodes,
         tasks: dbState.tasks,
         withdrawals: isAdmin ? dbState.withdrawals : dbState.withdrawals.filter(w => w.userId === uid),
+        deposits: isAdmin ? dbState.deposits : dbState.deposits.filter(d => d.userId === uid),
         allUsers: isAdmin ? Object.values(dbState.users) : []
       });
     }
@@ -204,7 +218,7 @@ export default async function handler(req, res) {
         u.history = [
           { title: "Welcome Bonus", delta: "+1 000 🪙", time: new Date().toLocaleTimeString() },
           ...(u.history || [])
-        ].slice(0, 20);
+        ].slice(0, 25);
         await writePath(`bird_farm/users/${uid}`, u);
         break;
       }
@@ -221,7 +235,7 @@ export default async function handler(req, res) {
         u.history = [
           { title: `Bought ${qty}x ${birdId}`, delta: `-${total} 🪙`, time: new Date().toLocaleTimeString() },
           ...(u.history || [])
-        ].slice(0, 20);
+        ].slice(0, 25);
         await writePath(`bird_farm/users/${uid}`, u);
         break;
       }
@@ -229,7 +243,7 @@ export default async function handler(req, res) {
       case "collect_eggs": {
         const amt = Math.floor(Number(u.basketEggs || 0));
         if (amt <= 0) {
-          return res.status(400).json({ ok: false, error: "Your mining basket has 0 eggs right now." });
+          return res.status(400).json({ ok: false, error: "Your mining ring has 0 eggs right now." });
         }
         u.eggs = (Number(u.eggs) || 0) + amt;
         u.basketEggs = Math.max(0, Number(u.basketEggs || 0) - amt);
@@ -237,8 +251,87 @@ export default async function handler(req, res) {
         u.history = [
           { title: "Collected eggs", delta: `+${amt} 🥚`, time: new Date().toLocaleTimeString() },
           ...(u.history || [])
-        ].slice(0, 20);
+        ].slice(0, 25);
         await writePath(`bird_farm/users/${uid}`, u);
+        break;
+      }
+
+      case "reinvest_eggs": {
+        const eggsAmt = Math.floor(Number(payload.eggs || 0));
+        if (eggsAmt < 1000) {
+          return res.status(400).json({ ok: false, error: "Minimum reinvest is 1,000 eggs." });
+        }
+        if ((Number(u.eggs) || 0) < eggsAmt) {
+          return res.status(400).json({ ok: false, error: "Not enough eggs in your balance." });
+        }
+        const baseCoins = Math.floor(eggsAmt * 0.069);
+        const bonusCoins = Math.floor(baseCoins * 0.2);
+        const totalCoins = baseCoins + bonusCoins;
+
+        u.eggs -= eggsAmt;
+        u.coins = (Number(u.coins) || 0) + totalCoins;
+        u.history = [
+          { title: `Reinvest ${eggsAmt} eggs (+20%)`, delta: `+${totalCoins} 🪙`, time: new Date().toLocaleTimeString() },
+          ...(u.history || [])
+        ].slice(0, 25);
+        await writePath(`bird_farm/users/${uid}`, u);
+        break;
+      }
+
+      case "submit_deposit": {
+        const coins = Math.max(10000, Number(payload.coins || 10000));
+        const method = String(payload.method || "USDT_TON");
+        const txHash = String(payload.txHash || "Pending TX").trim();
+        const usdAmount = (coins / 10000).toFixed(2);
+
+        const depItem = {
+          id: "DEP_" + Date.now().toString().slice(-6),
+          userId: uid,
+          username: u.username,
+          coins,
+          usd: `$${usdAmount}`,
+          method,
+          txHash,
+          status: "Pending",
+          time: new Date().toLocaleTimeString()
+        };
+
+        dbState.deposits.unshift(depItem);
+        u.deposits = [depItem, ...(u.deposits || [])].slice(0, 20);
+        u.history = [
+          { title: `Deposit ${method} ($${usdAmount})`, delta: `+${coins} 🪙 (Pending)`, time: depItem.time },
+          ...(u.history || [])
+        ].slice(0, 25);
+
+        await writePath("bird_farm/deposits", dbState.deposits);
+        await writePath(`bird_farm/users/${uid}`, u);
+
+        await notifyAdmin(
+          `💳 <b>New Deposit Request (@${BOT_USERNAME})</b>\n` +
+          `• ID: <code>${depItem.id}</code>\n` +
+          `• User: <code>${uid}</code> (@${u.username})\n` +
+          `• Package: <b>${coins.toLocaleString()} Coins</b> ($${usdAmount})\n` +
+          `• Network: <b>${method}</b>\n` +
+          `• Note/TX: <code>${txHash}</code>`
+        );
+        break;
+      }
+
+      case "admin_deposit_status": {
+        if (!isAdmin) return res.status(403).json({ ok: false, error: "Admin permission required." });
+        const dep = dbState.deposits.find(d => d.id === payload.depositId);
+        if (!dep) return res.status(404).json({ ok: false, error: "Deposit request not found." });
+        const nextStatus = payload.status || "Approved";
+        if (dep.status !== "Approved" && nextStatus === "Approved" && dbState.users[dep.userId]) {
+          dbState.users[dep.userId].coins = (Number(dbState.users[dep.userId].coins) || 0) + Number(dep.coins || 0);
+          dbState.users[dep.userId].history = [
+            { title: `Deposit Approved (${dep.id})`, delta: `+${dep.coins} 🪙`, time: new Date().toLocaleTimeString() },
+            ...(dbState.users[dep.userId].history || [])
+          ].slice(0, 25);
+          await writePath(`bird_farm/users/${dep.userId}`, dbState.users[dep.userId]);
+        }
+        dep.status = nextStatus;
+        await writePath("bird_farm/deposits", dbState.deposits);
         break;
       }
 
@@ -253,7 +346,7 @@ export default async function handler(req, res) {
         u.history = [
           { title: `Promo ${code}`, delta: `+${item.reward} 🪙`, time: new Date().toLocaleTimeString() },
           ...(u.history || [])
-        ].slice(0, 20);
+        ].slice(0, 25);
         await writePath("bird_farm/promoCodes", dbState.promoCodes);
         await writePath(`bird_farm/users/${uid}`, u);
         break;
@@ -269,7 +362,7 @@ export default async function handler(req, res) {
           u.history = [
             { title: task.title, delta: `+${task.reward} 🪙`, time: new Date().toLocaleTimeString() },
             ...(u.history || [])
-          ].slice(0, 20);
+          ].slice(0, 25);
           await writePath(`bird_farm/users/${uid}`, u);
         }
         break;
@@ -298,7 +391,7 @@ export default async function handler(req, res) {
         u.history = [
           { title: `Withdraw ${method}`, delta: `-${amount} 🥚`, time: reqItem.time },
           ...(u.history || [])
-        ].slice(0, 20);
+        ].slice(0, 25);
 
         await writePath(`bird_farm/users/${uid}`, u);
         await writePath("bird_farm/withdrawals", dbState.withdrawals);
@@ -385,6 +478,7 @@ export default async function handler(req, res) {
       promoCodes: dbState.promoCodes,
       tasks: dbState.tasks,
       withdrawals: isAdmin ? dbState.withdrawals : dbState.withdrawals.filter(w => w.userId === uid),
+      deposits: isAdmin ? dbState.deposits : dbState.deposits.filter(d => d.userId === uid),
       allUsers: isAdmin ? Object.values(dbState.users) : []
     });
   } catch (err) {
