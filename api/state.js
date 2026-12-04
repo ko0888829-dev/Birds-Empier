@@ -3,6 +3,20 @@ import { readPath, writePath } from "./_firebase.js";
 const BOT_TOKEN = process.env.BOT_TOKEN || "9287124035:AAFGsuqIJaVD_fERThEwYBkF3Gaf2pmD6eY";
 const ADMIN_ID = Number(process.env.ADMIN_ID || "5330848428");
 
+let cachedBotUsername = null;
+
+async function getBotUsername() {
+  if (cachedBotUsername) return cachedBotUsername;
+  try {
+    const res = await fetch(`https://api.telegram.org/bot${BOT_TOKEN}/getMe`);
+    const data = await res.json();
+    if (data?.ok && data.result?.username) {
+      cachedBotUsername = data.result.username;
+    }
+  } catch (_) {}
+  return cachedBotUsername || "BirdsEmpireBot";
+}
+
 function defaultUser(id, firstName = "Farmer", username = "player", referredBy = null) {
   return {
     id: String(id),
@@ -66,6 +80,7 @@ async function ensureBootstrapped() {
 export default async function handler(req, res) {
   try {
     const dbState = await ensureBootstrapped();
+    const botUsername = await getBotUsername();
 
     if (req.method === "GET") {
       const uid = String(req.query.userId || ADMIN_ID);
@@ -100,6 +115,7 @@ export default async function handler(req, res) {
       const isAdmin = Number(uid) === ADMIN_ID;
       return res.status(200).json({
         ok: true,
+        botUsername,
         user: dbState.users[uid],
         promoCodes: dbState.promoCodes,
         tasks: dbState.tasks,
@@ -285,6 +301,7 @@ export default async function handler(req, res) {
 
     return res.status(200).json({
       ok: true,
+      botUsername,
       user: dbState.users[uid],
       promoCodes: dbState.promoCodes,
       tasks: dbState.tasks,
