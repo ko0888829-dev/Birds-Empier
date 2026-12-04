@@ -148,6 +148,31 @@
     .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
     .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 10px; }
     .grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 8px 0 10px; }
+    .grid-7 { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; margin: 10px 0; }
+
+    .day-box {
+      background: var(--bg-card-2); border: 1px solid var(--stroke); border-radius: 10px;
+      padding: 6px 2px; text-align: center; font-size: 10px; font-weight: 800;
+    }
+    .day-box.claimed { background: rgba(16, 185, 129, 0.22); border-color: var(--accent); color: #a7f3d0; }
+    .day-box.next { border-color: var(--gold); box-shadow: 0 0 10px rgba(251, 191, 36, 0.25); }
+    .day-box b { display: block; font-size: 11px; color: var(--gold); margin-top: 2px; }
+
+    .task-subtabs {
+      display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px;
+      background: var(--bg-card); border: 1px solid var(--stroke); border-radius: 14px;
+      padding: 5px; margin-bottom: 12px;
+    }
+    .subtab-btn {
+      border: none; background: transparent; color: var(--muted); padding: 8px 6px;
+      border-radius: 10px; font-size: 12px; font-weight: 800; cursor: pointer;
+      display: flex; align-items: center; justify-content: center; gap: 4px;
+    }
+    .subtab-btn.active { background: var(--accent); color: #04120c; }
+    .badge-cnt {
+      background: rgba(0, 0, 0, 0.28); color: #fff; padding: 1px 6px;
+      border-radius: 999px; font-size: 10px; font-weight: 900;
+    }
 
     .btn-emerald {
       background: linear-gradient(135deg, var(--accent), var(--accent-2));
@@ -168,6 +193,7 @@
       background: var(--danger); color: #fff; border: none; border-radius: 10px;
       padding: 6px 10px; font-weight: 800; font-size: 11px; cursor: pointer;
     }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
 
     .input-field {
       width: 100%; background: var(--bg-card-2); border: 1px solid var(--stroke);
@@ -192,6 +218,12 @@
       background: var(--bg-dark); border: 1px solid var(--stroke); border-radius: 12px;
       padding: 9px 10px; font-size: 11.5px; font-weight: 700; word-break: break-all; color: #a7f3d0;
     }
+
+    .calc-box {
+      background: var(--bg-card-2); border: 1px solid var(--stroke);
+      border-radius: 14px; padding: 10px 12px; margin-bottom: 10px; font-size: 12px;
+    }
+    .calc-row { display: flex; justify-content: space-between; margin: 4px 0; }
 
     .bird-row { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; margin-bottom: 10px; }
     .bird-chip {
@@ -274,7 +306,7 @@
   <section id="screen-farm" class="screen active">
     <div class="page-title">
       <h2>Egg Mining</h2>
-      <p>Start with 0 birds, buy 1 bird in Packs, and collect eggs</p>
+      <p>Start with 0 birds, buy birds in Packs, and collect eggs</p>
     </div>
 
     <div class="circle-mining-wrap">
@@ -316,19 +348,9 @@
   <section id="screen-tasks" class="screen">
     <div class="page-title">
       <h2>Tasks & Promo</h2>
-      <p>Daily rewards, daily tasks, sponsor channels & promo codes</p>
+      <p>Daily login rewards, daily tasks, tasks & sponsored promotion</p>
     </div>
 
-    <!-- DAILY REWARD -->
-    <div class="card flex-between">
-      <div>
-        <b>🎁 Daily Rewards (+300 🪙)</b>
-        <small style="display:block;color:var(--muted);" id="dailyRewardStatus">Available every 24 hours</small>
-      </div>
-      <button class="btn-gold" id="btnDailyReward" onclick="claimDailyReward()">Claim</button>
-    </div>
-
-    <!-- PROMO CODE -->
     <div class="card">
       <b style="display:block;margin-bottom:8px;">🎟 Redeem Promo Code</b>
       <div class="flex-between">
@@ -337,16 +359,60 @@
       </div>
     </div>
 
-    <!-- DAILY TASKS -->
-    <div class="card">
-      <b style="display:block;margin-bottom:6px;">📅 Daily Tasks</b>
-      <div id="dailyTasksList"></div>
+    <!-- SUB-TABS: Daily | Tasks | Sponsored -->
+    <div class="task-subtabs">
+      <button class="subtab-btn active" id="subtab-daily" onclick="setTaskSubtab('daily')">
+        📅 Daily <span class="badge-cnt" id="cntDaily">0</span>
+      </button>
+      <button class="subtab-btn" id="subtab-tasks" onclick="setTaskSubtab('tasks')">
+        ✅ Tasks <span class="badge-cnt" id="cntTasks">0</span>
+      </button>
+      <button class="subtab-btn" id="subtab-sponsored" onclick="setTaskSubtab('sponsored')">
+        📢 Sponsored <span class="badge-cnt" id="cntSponsored">0</span>
+      </button>
     </div>
 
-    <!-- SPONSOR CHANNELS -->
-    <div class="card">
-      <b style="display:block;margin-bottom:6px;">📢 Sponsor Channels</b>
-      <div id="sponsorTasksList"></div>
+    <!-- DAILY SECTION -->
+    <div id="panel-daily">
+      <div class="card">
+        <div class="flex-between">
+          <div>
+            <b>🎁 Daily Login (Day 1 → Day 7)</b>
+            <small style="display:block;color:var(--muted);" id="dailyLoginSub">Rewards increase every day up to Day 7</small>
+          </div>
+          <button class="btn-gold" id="btnDailyLogin" onclick="claimDailyLogin()">Claim</button>
+        </div>
+        <div class="grid-7" id="dailyStreakGrid"></div>
+      </div>
+
+      <div class="card">
+        <b style="display:block;margin-bottom:6px;">🔄 Every Day Tasks</b>
+        <div id="dailyTasksList"></div>
+      </div>
+    </div>
+
+    <!-- TASKS SECTION -->
+    <div id="panel-tasks" style="display:none;">
+      <div class="card">
+        <b style="display:block;margin-bottom:6px;">📋 Tasks</b>
+        <div id="normalTasksList"></div>
+      </div>
+    </div>
+
+    <!-- SPONSORED SECTION -->
+    <div id="panel-sponsored" style="display:none;">
+      <div class="card">
+        <b>📢 Promote Your Channel or Bot</b>
+        <small style="display:block;color:var(--muted);margin:3px 0 8px;">Fee: 1,000 Coins per sponsored task</small>
+        <input id="spTitleInput" class="input-field" placeholder="Task title (e.g. Join @MyChannel)" />
+        <input id="spUrlInput" class="input-field" placeholder="https://t.me/your_channel" />
+        <button class="btn-gold" style="width:100%;" onclick="createSponsoredTask()">+ Create a Task (1,000 🪙 Fee)</button>
+      </div>
+
+      <div class="card">
+        <b style="display:block;margin-bottom:6px;">📣 Sponsored Tasks</b>
+        <div id="sponsoredTasksList"></div>
+      </div>
     </div>
   </section>
 
@@ -385,13 +451,15 @@
   <section id="screen-wallet" class="screen">
     <div class="page-title">
       <h2>Your Wallet</h2>
-      <p>Deposit coins, reinvest eggs (+20%), or withdraw</p>
+      <p>Deposit coins, reinvest eggs (+20%), or withdraw in GRAM</p>
     </div>
 
     <div class="wallet-hero">
       <small style="color:#a7f3d0;font-weight:800;letter-spacing:0.6px;">AVAILABLE EGGS BALANCE</small>
       <div style="font-size:30px;font-weight:900;margin:4px 0;">🥚 <span id="walletEggs">0</span></div>
-      <div style="font-size:12px;color:#d1fae5;font-weight:700;">Coins: <span id="walletCoins">0</span> 🪙 • Min Withdraw: 1,000 Eggs</div>
+      <div style="font-size:12px;color:#d1fae5;font-weight:700;">
+        Coins: <span id="walletCoins">0</span> 🪙 • <span id="minWithdrawNote">First withdraw: 13 Eggs</span>
+      </div>
     </div>
 
     <div class="grid-2" style="margin-bottom:12px;">
@@ -444,17 +512,42 @@
     <!-- WITHDRAW BOX -->
     <div class="card" id="withdrawBox" style="display:none;">
       <div class="flex-between" style="margin-bottom:8px;">
-        <b>💸 New Withdrawal (Min 1,000 Eggs)</b>
+        <b>💸 Withdraw (Paid in GRAM • Fee 5%)</b>
         <button class="toast-close" onclick="toggleWalletPanel(null)">✕</button>
       </div>
+
       <div class="grid-3">
-        <button class="method-btn active" id="wm-GRAM" onclick="setWithdrawMethod('GRAM')">GRAM</button>
-        <button class="method-btn" id="wm-TON" onclick="setWithdrawMethod('TON')">TON</button>
-        <button class="method-btn" id="wm-USDT" onclick="setWithdrawMethod('USDT')">USDT</button>
+        <button class="chip-opt active" id="wm-GRAM" onclick="setWithdrawMethod('GRAM')">GRAM</button>
+        <button class="chip-opt" id="wm-TON" onclick="setWithdrawMethod('TON')">TON</button>
+        <button class="chip-opt" id="wm-USDT" onclick="setWithdrawMethod('USDT')">USDT</button>
       </div>
-      <input id="wdAmount" class="input-field" type="number" min="1000" placeholder="Eggs amount (min 1000)" />
-      <input id="wdAddress" class="input-field" placeholder="Wallet address or @username" />
-      <button class="btn-blue" style="width:100%;" onclick="submitWithdraw()">Submit Withdraw</button>
+
+      <input id="wdAddress" class="input-field" placeholder="TON wallet address (UQ... or EQ...) or @username" />
+      <input id="wdAmount" class="input-field" type="number" min="1" value="13" oninput="updateWithdrawCalc()" placeholder="Enter eggs amount" />
+
+      <div class="grid-4">
+        <button class="chip-opt" onclick="setWdPct(0.25)">25%</button>
+        <button class="chip-opt" onclick="setWdPct(0.5)">50%</button>
+        <button class="chip-opt" onclick="setWdPct(0.75)">75%</button>
+        <button class="chip-opt" onclick="setWdPct(1)">Max</button>
+      </div>
+
+      <div class="calc-box">
+        <div class="calc-row">
+          <span>Amount</span>
+          <b id="wdCalcAmount">13 🥚</b>
+        </div>
+        <div class="calc-row">
+          <span>Fee (5%)</span>
+          <b style="color:#fda4af;" id="wdCalcFee">-1 🥚</b>
+        </div>
+        <div class="calc-row">
+          <span>You will receive</span>
+          <b style="color:var(--gold);" id="wdCalcGram">0.000096 GRAM</b>
+        </div>
+      </div>
+
+      <button class="btn-blue" style="width:100%;" onclick="submitWithdraw()">↑ Withdraw</button>
     </div>
 
     <!-- REINVEST EGGS (+20%) -->
@@ -516,11 +609,11 @@
     </div>
 
     <div class="card">
-      <b>📋 Tasks Manager (Daily Task / Sponsor Channel)</b>
+      <b>📋 Tasks Manager (Daily / Tasks)</b>
       <input id="admTaskTitle" class="input-field" placeholder="Task or channel title" style="margin-top:8px;" />
       <div class="grid-2">
         <select id="admTaskCat" class="input-field">
-          <option value="sponsor">Sponsor Channel</option>
+          <option value="tasks">Tasks</option>
           <option value="daily">Daily Task (24h)</option>
         </select>
         <input id="admTaskReward" class="input-field" type="number" value="150" placeholder="Reward coins" />
@@ -567,6 +660,8 @@
   <script>
     const ADMIN_ID = "5330848428";
     const BOT_USERNAME = "Bd_Empier_Bot";
+    const EGG_TO_GRAM = 0.000008;
+    const DAILY_REWARDS = [30, 40, 50, 60, 70, 80, 100];
     const DEPOSIT_ADDRS = {
       GRAM: "UQCg13M8s3ZgaNINOKLm_av5AoNEXOYcAYJdgb-vGo6ath83",
       USDT: "0x70F058D08130B62dDfB46C8163f905Bc8f73142D"
@@ -588,7 +683,8 @@
       { id: "yellow", name: "Golden Finch", icon: "🐤", rate: 12, cost: 1000 },
       { id: "green", name: "Meadow Warbler", icon: "🦜", rate: 30, cost: 2500 },
       { id: "red", name: "Crimson Cardinal", icon: "🐦", rate: 80, cost: 7000 },
-      { id: "blue", name: "Sky Bluejay", icon: "🕊️", rate: 240, cost: 20000 }
+      { id: "blue", name: "Sky Bluejay", icon: "🕊️", rate: 240, cost: 20000 },
+      { id: "eagle", name: "Royal Eagle", icon: "🦅", rate: 500, cost: 40000 }
     ];
 
     let appData = {
@@ -603,8 +699,10 @@
         basketEggs: 0,
         basketHours: 8,
         lastTick: Date.now(),
-        lastDailyRewardAt: 0,
-        birds: { yellow: 0, green: 0, red: 0, blue: 0 },
+        dailyStreak: 0,
+        lastDailyLoginAt: 0,
+        withdrawCount: 0,
+        birds: { yellow: 0, green: 0, red: 0, blue: 0, eagle: 0 },
         completedTasks: [],
         dailyTaskClaims: {},
         referrals: [],
@@ -612,6 +710,7 @@
       },
       promoCodes: [],
       tasks: [],
+      sponsoredTasks: [],
       withdrawals: [],
       deposits: [],
       allUsers: []
@@ -621,6 +720,7 @@
     let depCoins = 10000;
     let depNet = "GRAM";
     let activeWalletPanel = null;
+    let activeTaskSubtab = "daily";
     let autoWelcomeAttempted = false;
     let toastTimer = null;
 
@@ -647,10 +747,19 @@
       document.getElementById("screen-" + tab).classList.add("active");
     }
 
+    function setTaskSubtab(sub) {
+      activeTaskSubtab = sub;
+      ["daily", "tasks", "sponsored"].forEach(k => {
+        document.getElementById("subtab-" + k).classList.toggle("active", k === sub);
+        document.getElementById("panel-" + k).style.display = k === sub ? "block" : "none";
+      });
+    }
+
     function toggleWalletPanel(mode) {
       activeWalletPanel = (mode === null || activeWalletPanel === mode) ? null : mode;
       document.getElementById("depositBox").style.display = activeWalletPanel === "deposit" ? "block" : "none";
       document.getElementById("withdrawBox").style.display = activeWalletPanel === "withdraw" ? "block" : "none";
+      if (activeWalletPanel === "withdraw") updateWithdrawCalc();
     }
 
     function selectPkg(coins) {
@@ -681,6 +790,23 @@
         document.getElementById("depTxInput").value = "";
         notify(`Deposit request sent (${depCoins.toLocaleString()} coins via ${depNet}).`);
       }
+    }
+
+    function setWdPct(pct) {
+      const maxEggs = Math.floor(Number(appData.user?.eggs || 0));
+      const val = Math.max(1, Math.floor(maxEggs * pct));
+      document.getElementById("wdAmount").value = val;
+      updateWithdrawCalc();
+    }
+
+    function updateWithdrawCalc() {
+      const amt = Math.max(0, Math.floor(Number(document.getElementById("wdAmount").value || 0)));
+      const fee = Math.max(0, Math.round(amt * 0.05));
+      const net = Math.max(0, amt - fee);
+      const gram = (net * EGG_TO_GRAM).toFixed(6);
+      document.getElementById("wdCalcAmount").textContent = `${amt.toLocaleString()} 🥚`;
+      document.getElementById("wdCalcFee").textContent = `-${fee.toLocaleString()} 🥚`;
+      document.getElementById("wdCalcGram").textContent = `${gram} GRAM`;
     }
 
     function setReinvestPct(pct) {
@@ -751,9 +877,9 @@
     }
 
     function claimWelcome() { if (!appData.user?.welcomeClaimed) apiCall("claim_welcome"); }
-    async function claimDailyReward() {
-      const res = await apiCall("claim_daily_reward");
-      if (res?.ok) notify("Claimed +300 coins Daily Reward!");
+    async function claimDailyLogin() {
+      const res = await apiCall("claim_daily_login");
+      if (res?.ok) notify(`Claimed Day ${appData.user.dailyStreak} daily reward!`);
     }
     function buyBird(birdId, cost) { apiCall("buy_bird", { birdId, qty: 1, cost }); }
     function redeemPromo() {
@@ -769,14 +895,32 @@
       }
       apiCall("complete_task", { taskId });
     }
+    async function createSponsoredTask() {
+      const title = document.getElementById("spTitleInput").value.trim();
+      const url = document.getElementById("spUrlInput").value.trim();
+      const res = await apiCall("create_sponsored_task", { title, url });
+      if (res?.ok) {
+        document.getElementById("spTitleInput").value = "";
+        document.getElementById("spUrlInput").value = "";
+        notify("Sponsored task created (-1,000 coins fee)!");
+      }
+    }
+    function claimSponsoredTask(taskId, url) {
+      if (url && url.startsWith("http")) {
+        if (tg?.openTelegramLink && url.includes("t.me/")) tg.openTelegramLink(url);
+        else window.open(url, "_blank");
+      }
+      apiCall("claim_sponsored_task", { taskId });
+    }
     function setWithdrawMethod(m) {
       wdMethod = m;
       ["GRAM", "TON", "USDT"].forEach(x => document.getElementById("wm-" + x).classList.toggle("active", x === m));
     }
-    function submitWithdraw() {
+    async function submitWithdraw() {
       const amount = Number(document.getElementById("wdAmount").value || 0);
       const address = document.getElementById("wdAddress").value.trim();
-      apiCall("withdraw", { amount, method: wdMethod, address });
+      const res = await apiCall("withdraw", { amount, method: wdMethod, address });
+      if (res?.ok) notify("Withdrawal request submitted!");
     }
     async function collectEggs() {
       const amt = Math.floor(Number(appData.user.basketEggs || 0));
@@ -851,6 +995,11 @@
       document.getElementById("walletEggs").textContent = Number(u.eggs || 0).toLocaleString();
       document.getElementById("walletCoins").textContent = Number(u.coins || 0).toLocaleString();
 
+      const isFirstWd = (Number(u.withdrawCount) || 0) === 0;
+      document.getElementById("minWithdrawNote").textContent = isFirstWd
+        ? "First withdraw: 13 Eggs"
+        : "Min withdraw: 1,000 Eggs";
+
       document.getElementById("miningRing").style.setProperty("--prog", `${pct}%`);
       document.getElementById("ringEggs").textContent = basketVal.toLocaleString();
       document.getElementById("ringCap").textContent = `Cap: ${cap.toLocaleString()} eggs`;
@@ -860,29 +1009,40 @@
       document.getElementById("topWelcomeBtn").style.display = claimed ? "none" : "inline-block";
       document.getElementById("welcomeCard").style.display = claimed ? "none" : "flex";
 
-      // Daily reward status
-      const lastDaily = Number(u.lastDailyRewardAt || 0);
-      const dailyReady = (now - lastDaily) >= oneDayMs;
-      const btnDaily = document.getElementById("btnDailyReward");
-      const statusDaily = document.getElementById("dailyRewardStatus");
-      if (dailyReady) {
-        btnDaily.disabled = false;
-        btnDaily.textContent = "Claim";
-        statusDaily.textContent = "Ready to claim today (+300 coins)";
+      // 7-day Daily Login grid
+      const streak = Number(u.dailyStreak || 0);
+      const lastLogin = Number(u.lastDailyLoginAt || 0);
+      const loginReady = lastLogin === 0 || (now - lastLogin) >= oneDayMs;
+      const nextDayIndex = loginReady ? (streak % 7) : Math.max(0, streak - 1);
+
+      document.getElementById("dailyStreakGrid").innerHTML = DAILY_REWARDS.map((rew, idx) => {
+        const dayNum = idx + 1;
+        const isDone = !loginReady && dayNum <= streak || loginReady && dayNum <= streak && streak < 7;
+        const isNext = loginReady && idx === nextDayIndex;
+        const cls = isNext ? "day-box next" : isDone ? "day-box claimed" : "day-box";
+        return `<div class="${cls}">Day ${dayNum}<b>+${rew}</b></div>`;
+      }).join("");
+
+      const btnDailyLogin = document.getElementById("btnDailyLogin");
+      const dailySub = document.getElementById("dailyLoginSub");
+      if (loginReady) {
+        btnDailyLogin.disabled = false;
+        btnDailyLogin.textContent = `Claim +${DAILY_REWARDS[nextDayIndex]}`;
+        dailySub.textContent = `Day ${nextDayIndex + 1} reward ready (+${DAILY_REWARDS[nextDayIndex]} coins)`;
       } else {
-        const remHours = Math.max(1, Math.ceil((oneDayMs - (now - lastDaily)) / (60 * 60 * 1000)));
-        btnDaily.disabled = true;
-        btnDaily.textContent = "Claimed";
-        statusDaily.textContent = `Next daily reward in ~${remHours}h`;
+        btnDailyLogin.disabled = true;
+        btnDailyLogin.textContent = "Claimed";
+        dailySub.textContent = `Day ${streak}/7 claimed today • Come back in ~24h`;
       }
 
       updateReinvestPreview();
+      updateWithdrawCalc();
 
       const birdChips = BIRDS.filter(b => (u.birds?.[b.id] || 0) > 0)
         .map(b => `<span class="bird-chip">${b.icon} ${b.name} x${u.birds[b.id]}</span>`)
         .join("");
       document.getElementById("farmBirds").innerHTML =
-        birdChips || `<span style="color:var(--muted);font-size:12px;">0 birds owned. Buy 1 bird in Packs to start mining eggs.</span>`;
+        birdChips || `<span style="color:var(--muted);font-size:12px;">0 birds owned. Buy a bird in Packs to start mining eggs.</span>`;
 
       document.getElementById("packsList").innerHTML = BIRDS.map(b => `
         <div class="pack-item">
@@ -896,7 +1056,12 @@
 
       const allTasks = appData.tasks || [];
       const dailyTasks = allTasks.filter(t => t.category === "daily");
-      const sponsorTasks = allTasks.filter(t => (t.category || "sponsor") !== "daily");
+      const normalTasks = allTasks.filter(t => (t.category || "tasks") !== "daily");
+      const sponsoredList = appData.sponsoredTasks || [];
+
+      document.getElementById("cntDaily").textContent = dailyTasks.length;
+      document.getElementById("cntTasks").textContent = normalTasks.length;
+      document.getElementById("cntSponsored").textContent = sponsoredList.length;
 
       document.getElementById("dailyTasksList").innerHTML = dailyTasks.length
         ? dailyTasks.map(t => {
@@ -904,28 +1069,42 @@
             const doneToday = (now - lastC) < oneDayMs;
             return `
               <div class="flex-between list-divider">
-                <div><b>${t.title}</b><br><small style="color:var(--muted);">🪙 +${t.reward} • 24h reset</small></div>
+                <div><b>${t.title}</b><br><small style="color:var(--muted);">🪙 +${t.reward} • Every 24h</small></div>
                 ${doneToday
                   ? `<span style="color:var(--accent);font-weight:900;">✓ Done</span>`
-                  : `<button class="btn-gold" onclick="completeTask('${t.id}','${t.url || ""}')">Claim</button>`}
+                  : `<button class="btn-gold" onclick="completeTask('${t.id}','${t.url || ""}')">Go</button>`}
               </div>
             `;
           }).join("")
         : `<div style="color:var(--muted);font-size:12px;">No daily tasks right now.</div>`;
 
-      document.getElementById("sponsorTasksList").innerHTML = sponsorTasks.length
-        ? sponsorTasks.map(t => {
+      document.getElementById("normalTasksList").innerHTML = normalTasks.length
+        ? normalTasks.map(t => {
             const done = (u.completedTasks || []).includes(t.id);
             return `
               <div class="flex-between list-divider">
                 <div><b>${t.title}</b><br><small style="color:var(--muted);">🪙 +${t.reward}</small></div>
                 ${done
                   ? `<span style="color:var(--accent);font-weight:900;">✓ Done</span>`
-                  : `<button class="btn-gold" onclick="completeTask('${t.id}','${t.url || ""}')">Join & Claim</button>`}
+                  : `<button class="btn-gold" onclick="completeTask('${t.id}','${t.url || ""}')">Claim</button>`}
               </div>
             `;
           }).join("")
-        : `<div style="color:var(--muted);font-size:12px;">No sponsor channels right now.</div>`;
+        : `<div style="color:var(--muted);font-size:12px;">No tasks right now.</div>`;
+
+      document.getElementById("sponsoredTasksList").innerHTML = sponsoredList.length
+        ? sponsoredList.map(sp => {
+            const done = (u.completedTasks || []).includes(sp.id);
+            return `
+              <div class="flex-between list-divider">
+                <div><b>${sp.title}</b><br><small style="color:var(--muted);">🪙 +${sp.reward || 100} • By @${sp.ownerName || sp.ownerId}</small></div>
+                ${done
+                  ? `<span style="color:var(--accent);font-weight:900;">✓ Done</span>`
+                  : `<button class="btn-emerald" onclick="claimSponsoredTask('${sp.id}','${sp.url || ""}')">Go</button>`}
+              </div>
+            `;
+          }).join("")
+        : `<div style="color:var(--muted);font-size:12px;">No sponsored tasks yet. Create one above!</div>`;
 
       const refs = u.referrals || [];
       document.getElementById("refLinkBox").textContent = getRefLink();
@@ -937,7 +1116,7 @@
       document.getElementById("withdrawList").innerHTML = (appData.withdrawals || []).length
         ? appData.withdrawals.map(w => `
           <div class="flex-between list-divider">
-            <div><b>Withdraw ${w.amount} 🥚 (${w.method})</b><br><small style="color:var(--muted);">${w.address} • ${w.time}</small></div>
+            <div><b>${w.gramAmount ?? (w.amount * EGG_TO_GRAM).toFixed(6)} GRAM</b> <small style="color:var(--muted);">(${w.amount} 🥚 • ${w.method})</small><br><small style="color:var(--muted);">${w.address} • ${w.time}</small></div>
             <b>${w.status}</b>
           </div>
         `).join("")
@@ -971,7 +1150,7 @@
 
         document.getElementById("admTaskList").innerHTML = allTasks.map(t => `
           <div class="flex-between list-divider">
-            <span><b>${t.title}</b> <small style="color:var(--muted);">[${t.category === "daily" ? "Daily" : "Sponsor"}]</small> (+${t.reward} 🪙)</span>
+            <span><b>${t.title}</b> <small style="color:var(--muted);">[${t.category === "daily" ? "Daily" : "Tasks"}]</small> (+${t.reward} 🪙)</span>
             <button class="btn-danger" onclick="adminDeleteTask('${t.id}')">Delete</button>
           </div>
         `).join("");
@@ -991,7 +1170,7 @@
         document.getElementById("admWithdrawList").innerHTML = (appData.withdrawals || []).length
           ? appData.withdrawals.map(w => `
             <div class="flex-between list-divider">
-              <div><b>${w.id}</b> • ${w.amount} 🥚 (${w.method})<br><small style="color:var(--muted);">User ${w.userId} • ${w.address} • ${w.status}</small></div>
+              <div><b>${w.id}</b> • ${w.amount} 🥚 (${w.gramAmount ?? (w.amount * EGG_TO_GRAM).toFixed(6)} GRAM)<br><small style="color:var(--muted);">User ${w.userId} • ${w.address} • ${w.status}</small></div>
               <div style="display:flex;gap:4px;">
                 <button class="btn-emerald" style="padding:5px 8px;font-size:11px;" onclick="adminSetWithdraw('${w.id}','Approved')">Approve</button>
                 <button class="btn-danger" onclick="adminSetWithdraw('${w.id}','Rejected')">Reject</button>
