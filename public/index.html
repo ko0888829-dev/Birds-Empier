@@ -37,6 +37,43 @@
       overflow-x: hidden;
     }
 
+    /* Quick Check / Welcome Modal */
+    .modal-backdrop {
+      position: fixed; inset: 0; z-index: 80;
+      background: rgba(3, 10, 7, 0.84);
+      backdrop-filter: blur(8px);
+      display: none; align-items: center; justify-content: center;
+      padding: 16px;
+    }
+    .modal-backdrop.open { display: flex; }
+
+    .modal-card {
+      width: 100%; max-width: 360px;
+      background: linear-gradient(160deg, #163326, #0b1a14);
+      border: 1px solid rgba(110, 231, 183, 0.28);
+      border-radius: 22px; padding: 18px 16px;
+      box-shadow: 0 20px 44px rgba(0, 0, 0, 0.65);
+      text-align: center;
+    }
+    .modal-badge {
+      display: inline-block; font-size: 10px; font-weight: 900; letter-spacing: 0.7px;
+      text-transform: uppercase; color: var(--accent); background: rgba(16, 185, 129, 0.15);
+      padding: 4px 10px; border-radius: 999px; margin-bottom: 8px;
+    }
+    .modal-card h3 { font-size: 19px; font-weight: 900; margin-bottom: 4px; }
+    .modal-card p { font-size: 12px; color: var(--muted); margin-bottom: 12px; line-height: 1.4; }
+    .captcha-target {
+      background: var(--bg-card-2); border: 1px solid var(--stroke); border-radius: 12px;
+      padding: 8px 12px; font-size: 13px; font-weight: 900; color: var(--gold); margin-bottom: 12px;
+    }
+    .captcha-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 12px; }
+    .captcha-tile {
+      background: var(--bg-card-2); border: 1px solid var(--stroke); border-radius: 14px;
+      padding: 12px 6px; font-size: 26px; cursor: pointer; transition: transform 0.12s ease, border-color 0.12s ease;
+    }
+    .captcha-tile:active { transform: scale(0.95); }
+    .captcha-tile.selected { border-color: var(--gold); background: rgba(251, 191, 36, 0.16); }
+
     .toast-wrap {
       position: fixed;
       left: 14px; right: 14px; top: 14px;
@@ -94,9 +131,7 @@
       display: grid; place-items: center; overflow: hidden;
       border: 1px solid rgba(110, 231, 183, 0.35);
     }
-    .avatar-wrap img {
-      width: 100%; height: 100%; object-fit: cover; display: block;
-    }
+    .avatar-wrap img { width: 100%; height: 100%; object-fit: cover; display: block; }
     .profile-meta { min-width: 0; }
     .profile-box b {
       display: block; font-size: 14px; font-weight: 800;
@@ -274,6 +309,29 @@
 </head>
 <body>
 
+  <!-- Quick Check + Welcome Claim Modal -->
+  <div class="modal-backdrop" id="welcomeModal">
+    <div class="modal-card">
+      <div class="modal-badge">QUICK CHECK • REAL FARMER</div>
+      <h3>Welcome to Birds Empire!</h3>
+      <p>Tap the gift icon below, then claim <b>1,000 coins</b> for your first bird.</p>
+
+      <div class="captcha-target">Tap: 🎁 The gift</div>
+      <div class="captcha-grid">
+        <button class="captcha-tile" onclick="pickCaptcha(this, 'purse')">👛</button>
+        <button class="captcha-tile" onclick="pickCaptcha(this, 'egg')">🥚</button>
+        <button class="captcha-tile" onclick="pickCaptcha(this, 'sack')">🌾</button>
+        <button class="captcha-tile" onclick="pickCaptcha(this, 'cal')">📅</button>
+        <button class="captcha-tile" onclick="pickCaptcha(this, 'coin')">🪙</button>
+        <button class="captcha-tile" onclick="pickCaptcha(this, 'gift')">🎁</button>
+      </div>
+
+      <button class="btn-gold" id="modalClaimBtn" style="width:100%;" disabled onclick="confirmModalWelcome()">
+        🪙 Claim 1,000 Coins
+      </button>
+    </div>
+  </div>
+
   <div class="toast-wrap" id="toastWrap">
     <div class="toast-box" id="toastBox">
       <div>
@@ -293,7 +351,7 @@
           <small id="uiSub">@username • ID —</small>
         </div>
       </div>
-      <button class="btn-gold" id="topWelcomeBtn" onclick="claimWelcome()">🎁 +1,000</button>
+      <button class="btn-gold" id="topWelcomeBtn" onclick="openWelcomeModal()">🎁 +1,000</button>
     </div>
 
     <div class="bal-grid">
@@ -341,9 +399,9 @@
     <div class="card flex-between" id="welcomeCard">
       <div>
         <b>Welcome Bonus (1,000 Coins)</b>
-        <small style="display:block;color:var(--muted);">Claim once and buy your first bird</small>
+        <small style="display:block;color:var(--muted);">Quick check + Claim once for your first bird</small>
       </div>
-      <button class="btn-gold" onclick="claimWelcome()">Claim</button>
+      <button class="btn-gold" onclick="openWelcomeModal()">Claim</button>
     </div>
   </section>
 
@@ -360,7 +418,7 @@
   <section id="screen-tasks" class="screen">
     <div class="page-title">
       <h2>Tasks & Promo</h2>
-      <p>Daily login rewards, daily tasks, tasks & sponsored promotion</p>
+      <p>Daily login, verified tasks & sponsored promotion</p>
     </div>
 
     <div class="card">
@@ -396,14 +454,18 @@
       </div>
 
       <div class="card">
-        <b style="display:block;margin-bottom:6px;">🔄 Every Day Tasks</b>
+        <b style="display:block;margin-bottom:6px;">🔄 Every Day (Verified)</b>
         <div id="dailyTasksList"></div>
       </div>
     </div>
 
     <div id="panel-tasks" style="display:none;">
       <div class="card">
-        <b style="display:block;margin-bottom:6px;">📋 Tasks</b>
+        <b style="display:block;margin-bottom:4px;">📋 Verified Tasks</b>
+        <small style="display:block;color:var(--muted);margin-bottom:6px;">
+          Checked automatically: bird purchase, bio link & referrals
+        </small>
+        <input id="bioCheckInput" class="input-field" placeholder="Paste your Telegram Bio (e.g. https://t.me/Bd_Empier_Bot)" />
         <div id="normalTasksList"></div>
       </div>
     </div>
@@ -441,7 +503,7 @@
   <section id="screen-friends" class="screen">
     <div class="page-title">
       <h2>Friends & Referral</h2>
-      <p>Share your link and earn +250 coins per friend</p>
+      <p>Line 1: 5% • Line 2: 3% • Line 3: 1% (after invitee claims Daily Login)</p>
     </div>
 
     <div class="card">
@@ -456,14 +518,21 @@
     <div class="card">
       <div class="grid-2" style="text-align:center;">
         <div>
-          <small style="color:var(--muted);font-weight:700;">INVITED</small>
-          <div style="font-size:22px;font-weight:900;" id="refCount">0</div>
+          <small style="color:var(--muted);font-weight:700;">COINS EARNED</small>
+          <div style="font-size:20px;font-weight:900;color:var(--gold);" id="refCoinsEarned">0</div>
         </div>
         <div>
-          <small style="color:var(--muted);font-weight:700;">BONUS</small>
-          <div style="font-size:22px;font-weight:900;color:var(--accent);">+250 🪙</div>
+          <small style="color:var(--muted);font-weight:700;">TOPPED UP</small>
+          <div style="font-size:20px;font-weight:900;color:var(--accent);" id="refTopupsCount">0</div>
         </div>
       </div>
+
+      <div class="grid-3" style="margin-top:10px;margin-bottom:4px;text-align:center;">
+        <div class="day-box"><b id="line1Cnt">0</b>Line 1 • 5%</div>
+        <div class="day-box"><b id="line2Cnt">0</b>Line 2 • 3%</div>
+        <div class="day-box"><b id="line3Cnt">0</b>Line 3 • 1%</div>
+      </div>
+
       <div id="invitedList" style="margin-top:10px;"></div>
     </div>
   </section>
@@ -631,7 +700,7 @@
 
     <div class="card">
       <b>📋 Tasks Manager (Daily / Tasks)</b>
-      <input id="admTaskTitle" class="input-field" placeholder="Task or channel title" style="margin-top:8px;" />
+      <input id="admTaskTitle" class="input-field" placeholder="Task title" style="margin-top:8px;" />
       <div class="grid-2">
         <select id="admTaskCat" class="input-field">
           <option value="tasks">Tasks</option>
@@ -639,7 +708,15 @@
         </select>
         <input id="admTaskReward" class="input-field" type="number" value="150" placeholder="Reward coins" />
       </div>
-      <input id="admTaskUrl" class="input-field" value="https://t.me/G15Am" placeholder="Channel / Link URL" />
+      <select id="admTaskCheck" class="input-field">
+        <option value="bought_bird">Check: Bought a Bird</option>
+        <option value="bio_link">Check: Bio Link</option>
+        <option value="name_bot">Check: Bot Name in Name/Username</option>
+        <option value="daily_deposit">Check: Daily Deposit/Top-up</option>
+        <option value="daily_reinvest">Check: Daily Reinvest</option>
+        <option value="daily_invite">Check: Daily Invite 1 Friend</option>
+        <option value="invite_3">Check: Invite 3 Friends</option>
+      </select>
       <button class="btn-gold" style="width:100%;margin-bottom:8px;" onclick="adminCreateTask()">+ Add Task</button>
       <div id="admTaskList"></div>
     </div>
@@ -705,6 +782,7 @@
     const resolvedFirstName = fullNameFromTg || String(urlParams.get("firstName") || "").trim() || "Farmer";
     const resolvedUsername = String(tgUser?.username || urlParams.get("username") || "").replace(/^@/, "").trim() || `user_${userId}`;
     const resolvedPhotoUrl = String(tgUser?.photo_url || urlParams.get("photoUrl") || "").trim();
+    const resolvedBio = String(urlParams.get("bio") || "").trim();
 
     const BIRDS = [
       { id: "yellow", name: "Golden Finch", icon: "🐤", rate: 12, cost: 1000 },
@@ -720,6 +798,7 @@
         id: userId,
         firstName: resolvedFirstName,
         username: resolvedUsername,
+        bio: resolvedBio,
         photoUrl: resolvedPhotoUrl,
         coins: 0,
         welcomeClaimed: false,
@@ -729,6 +808,11 @@
         lastTick: Date.now(),
         dailyStreak: 0,
         lastDailyLoginAt: 0,
+        refCoinsEarned: 0,
+        refTopupsCount: 0,
+        line1Count: 0,
+        line2Count: 0,
+        line3Count: 0,
         withdrawCount: 0,
         hasDeposited: false,
         totalDepositedUsd: 0,
@@ -752,8 +836,41 @@
     let depNet = "GRAM";
     let activeWalletPanel = null;
     let sponsorFormOpen = false;
-    let autoWelcomeAttempted = false;
+    let captchaPassed = false;
+    let modalShownOnce = false;
     let toastTimer = null;
+
+    function openWelcomeModal() {
+      if (appData.user?.welcomeClaimed) return;
+      captchaPassed = false;
+      document.querySelectorAll(".captcha-tile").forEach(t => t.classList.remove("selected"));
+      document.getElementById("modalClaimBtn").disabled = true;
+      document.getElementById("welcomeModal").classList.add("open");
+    }
+
+    function pickCaptcha(el, key) {
+      document.querySelectorAll(".captcha-tile").forEach(t => t.classList.remove("selected"));
+      el.classList.add("selected");
+      if (key === "gift") {
+        captchaPassed = true;
+        document.getElementById("modalClaimBtn").disabled = false;
+      } else {
+        captchaPassed = false;
+        document.getElementById("modalClaimBtn").disabled = true;
+        notify("Tap the gift (🎁) to pass Quick check.", true);
+      }
+    }
+
+    async function confirmModalWelcome() {
+      if (!captchaPassed) {
+        return notify("Complete Quick check first.", true);
+      }
+      const res = await apiCall("claim_welcome", { verified: true });
+      if (res?.ok) {
+        document.getElementById("welcomeModal").classList.remove("open");
+        notify("Welcome bonus claimed! +1,000 coins added.");
+      }
+    }
 
     function renderProfileHeader(u) {
       const displayName = String(u.firstName || resolvedFirstName || "Farmer").trim();
@@ -901,6 +1018,7 @@
     function getRefLink() { return `https://t.me/${BOT_USERNAME}?start=${userId}`; }
 
     async function apiCall(action, payload = {}) {
+      const bioInput = document.getElementById("bioCheckInput")?.value?.trim() || resolvedBio;
       const res = await fetch("/api/state", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -909,6 +1027,7 @@
           userId,
           firstName: resolvedFirstName,
           username: resolvedUsername,
+          bio: bioInput,
           photoUrl: resolvedPhotoUrl,
           payload
         })
@@ -930,25 +1049,24 @@
           referrerId: startParam,
           firstName: resolvedFirstName,
           username: resolvedUsername,
+          bio: resolvedBio,
           photoUrl: resolvedPhotoUrl
         });
         const res = await fetch(`/api/state?${query.toString()}`);
         const data = await res.json();
         if (data.ok) {
           appData = data;
-          if (!appData.user?.welcomeClaimed && !autoWelcomeAttempted) {
-            autoWelcomeAttempted = true;
-            await apiCall("claim_welcome");
-            return;
-          }
           render();
+          if (!appData.user?.welcomeClaimed && !modalShownOnce) {
+            modalShownOnce = true;
+            openWelcomeModal();
+          }
         }
       } catch (_) {
         render();
       }
     }
 
-    function claimWelcome() { if (!appData.user?.welcomeClaimed) apiCall("claim_welcome"); }
     async function claimDailyLogin() {
       const res = await apiCall("claim_daily_login");
       if (res?.ok) notify(`Claimed Day ${appData.user.dailyStreak} daily reward!`);
@@ -966,12 +1084,10 @@
         notify(`Promo ${code} redeemed!`);
       }
     }
-    function completeTask(taskId, url) {
-      if (url && url.startsWith("http")) {
-        if (tg?.openTelegramLink && url.includes("t.me/")) tg.openTelegramLink(url);
-        else window.open(url, "_blank");
-      }
-      apiCall("complete_task", { taskId });
+    async function completeTask(taskId) {
+      const bioInput = document.getElementById("bioCheckInput")?.value?.trim() || "";
+      const res = await apiCall("complete_task", { taskId, bioInput });
+      if (res?.ok) notify("Task verified & reward claimed!");
     }
     async function createSponsoredTask() {
       const title = document.getElementById("spTitleInput").value.trim();
@@ -1037,7 +1153,7 @@
       apiCall("admin_create_task", {
         title: document.getElementById("admTaskTitle").value.trim(),
         category: document.getElementById("admTaskCat").value,
-        url: document.getElementById("admTaskUrl").value.trim(),
+        checkType: document.getElementById("admTaskCheck").value,
         reward: Number(document.getElementById("admTaskReward").value || 150)
       });
       document.getElementById("admTaskTitle").value = "";
@@ -1157,10 +1273,10 @@
             const doneToday = (now - lastC) < oneDayMs;
             return `
               <div class="flex-between list-divider">
-                <div><b>${t.title}</b><br><small style="color:var(--muted);">🪙 +${t.reward} • Every 24h</small></div>
+                <div><b>${t.title}</b><br><small style="color:var(--muted);">🪙 +${t.reward} • Verified</small></div>
                 ${doneToday
                   ? `<span style="color:var(--accent);font-weight:900;">✓ Done</span>`
-                  : `<button class="btn-gold" onclick="completeTask('${t.id}','${t.url || ""}')">Go</button>`}
+                  : `<button class="btn-gold" onclick="completeTask('${t.id}')">Go</button>`}
               </div>
             `;
           }).join("")
@@ -1169,12 +1285,13 @@
       document.getElementById("normalTasksList").innerHTML = normalTasks.length
         ? normalTasks.map(t => {
             const done = (u.completedTasks || []).includes(t.id);
+            const extra = t.checkType === "invite_3" ? ` (${(u.referrals || []).length}/3)` : "";
             return `
               <div class="flex-between list-divider">
-                <div><b>${t.title}</b><br><small style="color:var(--muted);">🪙 +${t.reward}</small></div>
+                <div><b>${t.title}${extra}</b><br><small style="color:var(--muted);">🪙 +${t.reward} • Checked</small></div>
                 ${done
                   ? `<span style="color:var(--accent);font-weight:900;">✓ Done</span>`
-                  : `<button class="btn-gold" onclick="completeTask('${t.id}','${t.url || ""}')">Claim</button>`}
+                  : `<button class="btn-gold" onclick="completeTask('${t.id}')">Claim</button>`}
               </div>
             `;
           }).join("")
@@ -1196,9 +1313,14 @@
 
       const refs = u.referrals || [];
       document.getElementById("refLinkBox").textContent = getRefLink();
-      document.getElementById("refCount").textContent = refs.length;
+      document.getElementById("refCoinsEarned").textContent = Number(u.refCoinsEarned || 0).toLocaleString();
+      document.getElementById("refTopupsCount").textContent = Number(u.refTopupsCount || 0).toLocaleString();
+      document.getElementById("line1Cnt").textContent = Number(u.line1Count ?? refs.length).toLocaleString();
+      document.getElementById("line2Cnt").textContent = Number(u.line2Count || 0).toLocaleString();
+      document.getElementById("line3Cnt").textContent = Number(u.line3Count || 0).toLocaleString();
+
       document.getElementById("invitedList").innerHTML = refs.length
-        ? refs.map(r => `<div class="flex-between list-divider"><span>@${r.username || r.id}</span><b>+250 🪙</b></div>`).join("")
+        ? refs.map(r => `<div class="flex-between list-divider"><span>@${r.username || r.id}</span><b>Line 1 • 5%</b></div>`).join("")
         : `<div style="color:var(--muted);font-size:12px;">No friends invited yet.</div>`;
 
       document.getElementById("withdrawList").innerHTML = (appData.withdrawals || []).length
@@ -1238,7 +1360,7 @@
 
         document.getElementById("admTaskList").innerHTML = allTasks.map(t => `
           <div class="flex-between list-divider">
-            <span><b>${t.title}</b> <small style="color:var(--muted);">[${t.category === "daily" ? "Daily" : "Tasks"}]</small> (+${t.reward} 🪙)</span>
+            <span><b>${t.title}</b> <small style="color:var(--muted);">[${t.checkType || "check"}]</small> (+${t.reward} 🪙)</span>
             <button class="btn-danger" onclick="adminDeleteTask('${t.id}')">Delete</button>
           </div>
         `).join("");
