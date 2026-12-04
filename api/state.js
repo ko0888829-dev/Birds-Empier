@@ -6,9 +6,14 @@ const BOT_USERNAME = "Bd_Empier_Bot";
 const PROMO_CHANNEL = "@G15Am";
 
 const BIRD_RATES = { yellow: 12, green: 30, red: 80, blue: 240, eagle: 500 };
-const EGG_TO_GRAM = 0.000008;
+const EGG_TO_GRAM = 0.000008; // 14,400 eggs * 0.000008 = 0.1152 GRAM; 1 GRAM = 125,000 eggs
+const MIN_GRAM_FOR_FREE = 1;
+const MIN_EGGS_FOR_FREE_AFTER_FIRST = Math.ceil(MIN_GRAM_FOR_FREE / EGG_TO_GRAM); // 125,000 eggs
+const MIN_EGGS_FOR_DEPOSITED = 14400;
+const FIRST_WITHDRAW_MIN_EGGS = 14;
 const DAILY_REWARDS = [30, 40, 50, 60, 70, 80, 100];
-const SPONSOR_CREATE_FEE = 1000;
+const SPONSOR_FEE_USDT = 2;
+const USDT_BEP20_ADDR = "0x70F058D08130B62dDfB46C8163f905Bc8f73142D";
 
 function defaultUser(id, firstName = "Farmer", username = "player", referredBy = null) {
   return {
@@ -25,6 +30,8 @@ function defaultUser(id, firstName = "Farmer", username = "player", referredBy =
     dailyStreak: 0,
     lastDailyLoginAt: 0,
     withdrawCount: 0,
+    hasDeposited: false,
+    totalDepositedUsd: 0,
     birds: { yellow: 0, green: 0, red: 0, blue: 0, eagle: 0 },
     completedTasks: [],
     dailyTaskClaims: {},
@@ -33,6 +40,15 @@ function defaultUser(id, firstName = "Farmer", username = "player", referredBy =
     banned: false,
     history: []
   };
+}
+
+function getWithdrawMinEggs(u) {
+  const count = Number(u.withdrawCount || 0);
+  if (count === 0) return FIRST_WITHDRAW_MIN_EGGS;
+  if (u.hasDeposited || Number(u.totalDepositedUsd || 0) > 0) {
+    return MIN_EGGS_FOR_DEPOSITED;
+  }
+  return MIN_EGGS_FOR_FREE_AFTER_FIRST;
 }
 
 function syncBasket(u, now = Date.now()) {
@@ -374,13 +390,17 @@ export default async function handler(req, res) {
         const dep = dbState.deposits.find(d => d.id === payload.depositId);
         if (!dep) return res.status(404).json({ ok: false, error: "Deposit request not found." });
         const nextStatus = payload.status || "Approved";
-        if (dep.status !== "Approved" && nextStatus === "Approved" && dbState.users[dep.userId]) {
-          dbState.users[dep.userId].coins = (Number(dbState.users[dep.userId].coins) || 0) + Number(dep.coins || 0);
-          dbState.users[dep.userId].history = [
+        const targetUsr = dbState.users[dep.userId];
+        if (dep.status !== "Approved" && nextStatus === "Approved" && targetUsr) {
+          const usdVal = Number(String(dep.usd || "$1").replace(/[^0-9.]/g, "")) || (Number(dep.coins || 10000) / 10000);
+          targetUsr.coins = (Number(targetUsr.coins) || 0) + Number(dep.coins || 0);
+          targetUsr.hasDeposited = true;
+          targetUsr.totalDepositedUsd = Number(targetUsr.totalDepositedUsd || 0) + usdVal;
+          targetUsr.history = [
             { title: `Deposit Approved (${dep.id})`, delta: `+${dep.coins} 🪙`, time: new Date().toLocaleTimeString() },
-            ...(dbState.users[dep.userId].history || [])
+            ...(targetUsr.history || [])
           ].slice(0, 25);
-          await writePath(`bird_farm/users/${dep.userId}`, dbState.users[dep.userId]);
+          await writePath(`bird_farm/users/${dep.userId}`, targetUsr);
         }
         dep.status = nextStatus;
         dep.adminDismissed = true;
@@ -440,15 +460,28 @@ export default async function handler(req, res) {
       }
 
       case "create_sponsored_task": {
+        const hasDep = Boolean(u.hasDeposited || Number(u.totalDepositedUsd || 0) > 0 || isAdmin);
+        if (!hasDep) {
+          return res.status(400).json({
+            ok: false,
+            error: "You need to make a deposit first before creating a sponsored task."
+          });
+        }
+
         const title = String(payload.title || "").trim();
         const url = String(payload.url || "").trim();
+        const txNote = String(payload.txHash || "").trim();
+
         if (!title || !url.startsWith("http")) {
           return res.status(400).json({ ok: false, error: "Please enter a valid title and link (https://...)." });
         }
-        if ((Number(u.coins) || 0) < SPONSOR_CREATE_FEE) {
-          return res.status(400).json({ ok: false, error: `Creating a sponsored task costs ${SPONSOR_CREATE_FEE.toLocaleString()} coins.` });
+        if (!txNote) {
+          return res.status(400).json({
+            ok: false,
+            error: `Please pay ${SPONSOR_FEE_USDT} USDT (BEP20) and enter your TX hash / payment note.`
+          });
         }
-        u.coins -= SPONSOR_CREATE_FEE;
+
         const spTask = {
           id: "sp_" + Date.now(),
           ownerId: uid,
@@ -456,16 +489,28 @@ export default async function handler(req, res) {
           title,
           url,
           reward: 100,
+          feeUsdt: SPONSOR_FEE_USDT,
+          txHash: txNote,
           createdAt: new Date().toLocaleTimeString()
         };
+
         dbState.sponsoredTasks.unshift(spTask);
         u.history = [
-          { title: `Sponsored: ${title}`, delta: `-${SPONSOR_CREATE_FEE} 🪙`, time: spTask.createdAt },
+          { title: `Sponsored: ${title} (${SPONSOR_FEE_USDT} USDT fee)`, delta: `-${SPONSOR_FEE_USDT} USDT`, time: spTask.createdAt },
           ...(u.history || [])
         ].slice(0, 25);
 
         await writePath("bird_farm/sponsoredTasks", dbState.sponsoredTasks);
         await writePath(`bird_farm/users/${uid}`, u);
+
+        await notifyAdmin(
+          `📢 <b>New Sponsored Task (@${BOT_USERNAME})</b>\n` +
+          `• User: <code>${uid}</code> (@${u.username})\n` +
+          `• Title: <b>${title}</b>\n` +
+          `• URL: ${url}\n` +
+          `• Fee: <b>${SPONSOR_FEE_USDT} USDT (BEP20)</b>\n` +
+          `• TX/Note: <code>${txNote}</code>`
+        );
         break;
       }
 
@@ -489,17 +534,23 @@ export default async function handler(req, res) {
         const amount = Math.floor(Number(payload.amount || 0));
         const method = String(payload.method || "GRAM");
         const address = String(payload.address || "").trim();
+        const minReq = getWithdrawMinEggs(u);
         const isFirstWithdraw = (Number(u.withdrawCount) || 0) === 0;
-        const minReq = isFirstWithdraw ? 13 : 1000;
+        const isDepositedUser = Boolean(u.hasDeposited || Number(u.totalDepositedUsd || 0) > 0);
 
         if (amount < minReq) {
+          if (isFirstWithdraw) {
+            return res.status(400).json({ ok: false, error: "First withdrawal minimum is 14 eggs." });
+          }
+          if (isDepositedUser) {
+            return res.status(400).json({ ok: false, error: "Minimum withdrawal for deposited users is 14,400 eggs." });
+          }
           return res.status(400).json({
             ok: false,
-            error: isFirstWithdraw
-              ? "First withdrawal minimum is 13 eggs."
-              : "Minimum withdrawal is 1,000 eggs."
+            error: `Free users must reach 1 GRAM (${MIN_EGGS_FOR_FREE_AFTER_FIRST.toLocaleString()} eggs) to withdraw.`
           });
         }
+
         if (u.eggs < amount) {
           return res.status(400).json({ ok: false, error: "Not enough eggs in your balance." });
         }
@@ -617,6 +668,7 @@ export default async function handler(req, res) {
       ok: true,
       botUsername: BOT_USERNAME,
       promoChannel: PROMO_CHANNEL,
+      usdtAddress: USDT_BEP20_ADDR,
       channelPosted,
       user: dbState.users[uid],
       promoCodes: dbState.promoCodes,
