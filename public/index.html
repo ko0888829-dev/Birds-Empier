@@ -7,9 +7,9 @@
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
   <style>
     :root {
-      --bg-dark: #091510;
-      --bg-card: #11241c;
-      --bg-card-2: #173026;
+      --bg-dark: #07120d;
+      --bg-card: #10231b;
+      --bg-card-2: #163025;
       --stroke: rgba(110, 231, 183, 0.16);
       --text: #ecfdf5;
       --muted: #86a898;
@@ -30,10 +30,73 @@
 
     body {
       min-height: 100vh;
-      background: radial-gradient(circle at top, #133325 0%, var(--bg-dark) 70%);
+      background: radial-gradient(circle at 50% 0%, #153b2a 0%, var(--bg-dark) 72%);
       color: var(--text);
-      padding-bottom: 84px;
+      padding-bottom: 86px;
       overflow-x: hidden;
+    }
+
+    /* Styled Alert Banner */
+    .toast-wrap {
+      position: fixed;
+      left: 14px;
+      right: 14px;
+      top: 14px;
+      z-index: 99;
+      display: none;
+      animation: popIn 0.2s ease;
+    }
+    .toast-wrap.show { display: block; }
+
+    @keyframes popIn {
+      from { opacity: 0; transform: translateY(-10px) scale(0.97); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+
+    .toast-box {
+      background: linear-gradient(135deg, #132c21, #0b1913);
+      border: 1px solid rgba(251, 191, 36, 0.45);
+      border-left: 4px solid var(--gold);
+      border-radius: 16px;
+      padding: 12px 14px;
+      box-shadow: 0 14px 32px rgba(0, 0, 0, 0.55);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .toast-box.error {
+      border-color: rgba(244, 63, 94, 0.5);
+      border-left-color: var(--danger);
+    }
+
+    .toast-title {
+      font-size: 11px;
+      font-weight: 900;
+      letter-spacing: 0.5px;
+      text-transform: uppercase;
+      color: var(--gold);
+    }
+    .toast-box.error .toast-title { color: #fda4af; }
+
+    .toast-msg {
+      font-size: 12.5px;
+      font-weight: 700;
+      color: var(--text);
+      margin-top: 2px;
+      line-height: 1.35;
+    }
+
+    .toast-close {
+      background: rgba(255, 255, 255, 0.08);
+      border: none;
+      color: var(--text);
+      border-radius: 10px;
+      padding: 6px 10px;
+      font-size: 11px;
+      font-weight: 800;
+      cursor: pointer;
     }
 
     .top-header {
@@ -41,7 +104,7 @@
       top: 0;
       z-index: 20;
       padding: 12px 14px 10px;
-      background: rgba(9, 21, 16, 0.88);
+      background: rgba(7, 18, 13, 0.88);
       backdrop-filter: blur(14px);
       border-bottom: 1px solid var(--stroke);
     }
@@ -54,15 +117,10 @@
       margin-bottom: 10px;
     }
 
-    .profile-box {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-    }
+    .profile-box { display: flex; align-items: center; gap: 10px; }
 
     .avatar-circle {
-      width: 36px;
-      height: 36px;
+      width: 36px; height: 36px;
       border-radius: 12px;
       background: linear-gradient(135deg, var(--accent), var(--accent-2));
       color: #04120c;
@@ -72,24 +130,10 @@
       place-items: center;
     }
 
-    .profile-box b {
-      display: block;
-      font-size: 14px;
-      font-weight: 800;
-    }
+    .profile-box b { display: block; font-size: 14px; font-weight: 800; }
+    .profile-box small { display: block; font-size: 11px; color: var(--muted); font-weight: 600; }
 
-    .profile-box small {
-      display: block;
-      font-size: 11px;
-      color: var(--muted);
-      font-weight: 600;
-    }
-
-    .bal-grid {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 8px;
-    }
+    .bal-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 
     .bal-card {
       background: var(--bg-card);
@@ -110,40 +154,84 @@
       text-transform: uppercase;
       letter-spacing: 0.5px;
     }
+    .bal-card b { font-size: 15px; font-weight: 900; }
+    .pill-tag { font-size: 11px; font-weight: 800; color: var(--accent); }
 
-    .bal-card b {
-      font-size: 15px;
-      font-weight: 900;
+    .screen { display: none; padding: 14px; }
+    .screen.active { display: block; }
+
+    .page-title { margin-bottom: 12px; }
+    .page-title h2 { font-size: 20px; font-weight: 900; }
+    .page-title p { font-size: 12px; color: var(--muted); margin-top: 2px; }
+
+    /* Circular Mining Ring */
+    .circle-mining-wrap {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 8px 0 14px;
     }
 
-    .pill-tag {
-      font-size: 11px;
-      font-weight: 800;
+    .mining-ring {
+      position: relative;
+      width: 210px;
+      height: 210px;
+      border-radius: 50%;
+      background: conic-gradient(var(--gold) var(--prog, 0%), rgba(110, 231, 183, 0.14) var(--prog, 0%));
+      display: grid;
+      place-items: center;
+      box-shadow: 0 0 36px rgba(16, 185, 129, 0.18), inset 0 0 24px rgba(0, 0, 0, 0.45);
+      margin-bottom: 14px;
+    }
+
+    .mining-ring::before {
+      content: "";
+      position: absolute;
+      inset: 10px;
+      border-radius: 50%;
+      background: radial-gradient(circle at top, #173b2c, #0b1913 80%);
+      border: 1px solid var(--stroke);
+    }
+
+    .ring-inner {
+      position: relative;
+      z-index: 2;
+      text-align: center;
+      padding: 12px;
+    }
+
+    .ring-badge {
+      display: inline-block;
+      font-size: 10px;
+      font-weight: 900;
+      letter-spacing: 0.8px;
+      text-transform: uppercase;
       color: var(--accent);
+      background: rgba(16, 185, 129, 0.14);
+      padding: 3px 9px;
+      border-radius: 999px;
+      margin-bottom: 6px;
     }
 
-    .screen {
-      display: none;
-      padding: 14px;
-    }
-
-    .screen.active {
-      display: block;
-    }
-
-    .page-title {
-      margin-bottom: 12px;
-    }
-
-    .page-title h2 {
-      font-size: 20px;
+    .ring-eggs {
+      font-size: 28px;
       font-weight: 900;
+      color: var(--gold);
+      line-height: 1.1;
     }
 
-    .page-title p {
-      font-size: 12px;
+    .ring-cap {
+      font-size: 11px;
+      font-weight: 700;
       color: var(--muted);
-      margin-top: 2px;
+      margin-top: 4px;
+    }
+
+    .ring-rate {
+      font-size: 12px;
+      font-weight: 800;
+      color: #a7f3d0;
+      margin-top: 6px;
     }
 
     .card {
@@ -154,25 +242,9 @@
       margin-bottom: 12px;
     }
 
-    .flex-between {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
-    }
-
-    .grid-2 {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 8px;
-    }
-
-    .grid-3 {
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 6px;
-      margin-bottom: 10px;
-    }
+    .flex-between { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 10px; }
 
     .btn-emerald {
       background: linear-gradient(135deg, var(--accent), var(--accent-2));
@@ -190,9 +262,9 @@
       color: #181104;
       border: none;
       border-radius: 12px;
-      padding: 9px 13px;
-      font-weight: 800;
-      font-size: 12px;
+      padding: 10px 14px;
+      font-weight: 900;
+      font-size: 13px;
       cursor: pointer;
     }
 
@@ -230,40 +302,22 @@
       font-weight: 800;
       cursor: pointer;
     }
-
-    .method-btn.active {
-      background: var(--accent);
-      color: #04120c;
-      border-color: var(--accent);
-    }
-
-    .farm-box {
-      background: linear-gradient(180deg, #163a2a 0%, #0e241b 100%);
-      border: 1px solid var(--stroke);
-      border-radius: 20px;
-      padding: 16px;
-      margin-bottom: 12px;
-    }
+    .method-btn.active { background: var(--accent); color: #04120c; border-color: var(--accent); }
 
     .bird-row {
       display: flex;
       flex-wrap: wrap;
-      gap: 8px;
-      min-height: 54px;
-      padding: 10px;
-      border-radius: 14px;
-      background: rgba(9, 21, 16, 0.55);
-      border: 1px dashed var(--stroke);
-      margin: 12px 0;
-      align-items: center;
+      gap: 6px;
+      justify-content: center;
+      margin-bottom: 10px;
     }
 
     .bird-chip {
-      padding: 6px 10px;
+      padding: 5px 10px;
       border-radius: 999px;
       background: var(--bg-card-2);
       border: 1px solid var(--stroke);
-      font-size: 12px;
+      font-size: 11.5px;
       font-weight: 800;
     }
 
@@ -277,13 +331,7 @@
       align-items: center;
       justify-content: space-between;
     }
-
-    .pack-item small {
-      display: block;
-      color: var(--muted);
-      font-size: 12px;
-      margin-top: 2px;
-    }
+    .pack-item small { display: block; color: var(--muted); font-size: 12px; margin-top: 2px; }
 
     .ref-link-box {
       background: var(--bg-card-2);
@@ -305,20 +353,15 @@
 
     .bottom-nav {
       position: fixed;
-      left: 0;
-      right: 0;
-      bottom: 0;
+      left: 0; right: 0; bottom: 0;
       z-index: 30;
-      background: rgba(9, 21, 16, 0.95);
+      background: rgba(7, 18, 13, 0.95);
       backdrop-filter: blur(14px);
       border-top: 1px solid var(--stroke);
       display: grid;
       grid-template-columns: repeat(5, 1fr);
     }
-
-    .bottom-nav.has-admin {
-      grid-template-columns: repeat(6, 1fr);
-    }
+    .bottom-nav.has-admin { grid-template-columns: repeat(6, 1fr); }
 
     .nav-item {
       border: none;
@@ -333,21 +376,23 @@
       font-weight: 800;
       cursor: pointer;
     }
-
-    .nav-item.active {
-      color: var(--accent);
-    }
-
-    #navAdmin {
-      display: none;
-    }
-
-    #navAdmin.visible {
-      display: flex;
-    }
+    .nav-item.active { color: var(--accent); }
+    #navAdmin { display: none; }
+    #navAdmin.visible { display: flex; }
   </style>
 </head>
 <body>
+
+  <!-- Custom Styled Alert Toast -->
+  <div class="toast-wrap" id="toastWrap">
+    <div class="toast-box" id="toastBox">
+      <div>
+        <div class="toast-title" id="toastTitle">BIRDS EMPIRE</div>
+        <div class="toast-msg" id="toastMsg"></div>
+      </div>
+      <button class="toast-close" onclick="hideToast()">OK</button>
+    </div>
+  </div>
 
   <header class="top-header">
     <div class="top-row">
@@ -379,28 +424,28 @@
     </div>
   </header>
 
-  <!-- 1. FARM -->
+  <!-- 1. FARM (CIRCULAR MINING) -->
   <section id="screen-farm" class="screen active">
     <div class="page-title">
-      <h2>My Farm</h2>
+      <h2>Egg Mining</h2>
       <p>Start with 0 birds, buy 1 bird in Packs, and collect eggs</p>
     </div>
 
-    <div class="farm-box">
-      <div class="flex-between">
-        <div>
-          <small style="color:var(--muted);font-weight:700;">PRODUCTION RATE</small>
-          <div style="font-size:18px;font-weight:900;" id="uiRate">0 eggs/h</div>
-        </div>
-        <div style="text-align:right;">
-          <small style="color:var(--muted);font-weight:700;">BASKET</small>
-          <div style="font-size:18px;font-weight:900;color:var(--gold);" id="uiBasket">0 / 0</div>
+    <div class="circle-mining-wrap">
+      <div class="mining-ring" id="miningRing" style="--prog: 0%;">
+        <div class="ring-inner">
+          <div class="ring-badge">LIVE MINING</div>
+          <div class="ring-eggs" id="ringEggs">0</div>
+          <div class="ring-cap" id="ringCap">Cap: 0 eggs</div>
+          <div class="ring-rate" id="uiRate">0 eggs/h</div>
         </div>
       </div>
 
       <div class="bird-row" id="farmBirds"></div>
 
-      <button class="btn-gold" style="width:100%;" onclick="collectEggs()">🧺 Collect Eggs</button>
+      <button class="btn-gold" style="width:100%;max-width:260px;" onclick="collectEggs()">
+        🧺 Collect <span id="uiBasket">0 / 0</span> Eggs
+      </button>
     </div>
 
     <div class="card flex-between" id="welcomeCard">
@@ -512,18 +557,18 @@
   <section id="screen-admin" class="screen">
     <div class="page-title">
       <h2>Admin Panel</h2>
-      <p>Promo codes, tasks, users & withdrawals</p>
+      <p>Promo codes (@G15Am auto-post), tasks, users & withdrawals</p>
     </div>
 
     <div class="card">
-      <b>🎟 Generate Promo Code</b>
+      <b>🎟 Generate Promo Code → @G15Am</b>
       <div class="grid-2" style="margin-top:8px;">
         <input id="admPromoCode" class="input-field" placeholder="Code (optional)" />
-        <input id="admPromoReward" class="input-field" type="number" value="500" placeholder="Reward coins" />
+        <input id="admPromoReward" class="input-field" type="number" value="250" placeholder="Reward coins" />
       </div>
       <div class="grid-2">
-        <input id="admPromoUses" class="input-field" type="number" value="20" placeholder="Uses" />
-        <button class="btn-emerald" style="height:38px;" onclick="adminCreatePromo()">+ Create</button>
+        <input id="admPromoUses" class="input-field" type="number" value="2500" placeholder="Players limit" />
+        <button class="btn-emerald" style="height:38px;" onclick="adminCreatePromo()">+ Create & Post</button>
       </div>
       <div id="admPromoList"></div>
     </div>
@@ -532,7 +577,7 @@
       <b>📋 Tasks Manager</b>
       <input id="admTaskTitle" class="input-field" placeholder="Task title" style="margin-top:8px;" />
       <div class="grid-2">
-        <input id="admTaskUrl" class="input-field" value="https://t.me/telegram" placeholder="URL" />
+        <input id="admTaskUrl" class="input-field" value="https://t.me/G15Am" placeholder="URL" />
         <input id="admTaskReward" class="input-field" type="number" value="150" placeholder="Reward coins" />
       </div>
       <button class="btn-gold" style="width:100%;margin-bottom:8px;" onclick="adminCreateTask()">+ Add Task</button>
@@ -560,7 +605,7 @@
   </section>
 
   <nav class="bottom-nav" id="bottomNav">
-    <button class="nav-item active" data-tab="farm" onclick="openTab('farm')"><span>🏡</span>Farm</button>
+    <button class="nav-item active" data-tab="farm" onclick="openTab('farm')"><span>⭕</span>Farm</button>
     <button class="nav-item" data-tab="packs" onclick="openTab('packs')"><span>🌾</span>Packs</button>
     <button class="nav-item" data-tab="tasks" onclick="openTab('tasks')"><span>📋</span>Tasks</button>
     <button class="nav-item" data-tab="friends" onclick="openTab('friends')"><span>🎁</span>Friends</button>
@@ -601,6 +646,7 @@
         eggs: 0,
         basketEggs: 0,
         basketHours: 8,
+        lastTick: Date.now(),
         birds: { yellow: 0, green: 0, red: 0, blue: 0 },
         completedTasks: [],
         referrals: [],
@@ -614,10 +660,25 @@
 
     let wdMethod = "GRAM";
     let autoWelcomeAttempted = false;
+    let toastTimer = null;
 
-    function notify(msg) {
-      if (tg?.showPopup) tg.showPopup({ title: "Birds Empire", message: msg, buttons: [{ type: "ok" }] });
-      else alert(msg);
+    function notify(msg, isError = false) {
+      const wrap = document.getElementById("toastWrap");
+      const box = document.getElementById("toastBox");
+      const title = document.getElementById("toastTitle");
+      const body = document.getElementById("toastMsg");
+
+      title.textContent = isError ? "NOTICE • ACTION UNAVAILABLE" : "BIRDS EMPIRE";
+      body.textContent = msg;
+      box.classList.toggle("error", Boolean(isError));
+      wrap.classList.add("show");
+
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(hideToast, 3600);
+    }
+
+    function hideToast() {
+      document.getElementById("toastWrap").classList.remove("show");
     }
 
     function openTab(tab) {
@@ -627,11 +688,11 @@
     }
 
     function getRate() {
-      return BIRDS.reduce((sum, b) => sum + (appData.user.birds?.[b.id] || 0) * b.rate, 0);
+      return BIRDS.reduce((sum, b) => sum + (Number(appData.user.birds?.[b.id]) || 0) * b.rate, 0);
     }
 
     function getCap() {
-      return getRate() * (appData.user.basketHours || 8);
+      return getRate() * (Number(appData.user.basketHours) || 8);
     }
 
     function getRefLink() {
@@ -652,7 +713,7 @@
       });
       const data = await res.json();
       if (!data.ok) {
-        notify(data.error || "Request failed.");
+        notify(data.error || "Unable to complete this action.", true);
         return null;
       }
       appData = data;
@@ -687,7 +748,7 @@
     function buyBird(birdId, cost) { apiCall("buy_bird", { birdId, qty: 1, cost }); }
     function redeemPromo() {
       const code = document.getElementById("promoInput").value.trim();
-      if (!code) return notify("Enter promo code.");
+      if (!code) return notify("Please enter a promo code first.", true);
       apiCall("redeem_promo", { code });
       document.getElementById("promoInput").value = "";
     }
@@ -701,15 +762,16 @@
       const address = document.getElementById("wdAddress").value.trim();
       apiCall("withdraw", { amount, method: wdMethod, address });
     }
-    function collectEggs() {
-      const amt = Math.floor(appData.user.basketEggs || 0);
-      if (amt <= 0) return notify("No eggs in basket yet.");
-      apiCall("collect_eggs", { eggs: amt });
+    async function collectEggs() {
+      const amt = Math.floor(Number(appData.user.basketEggs || 0));
+      if (amt <= 0) return notify("No eggs mined in the ring yet. Wait a moment or buy a bird.", true);
+      const res = await apiCall("collect_eggs", { eggs: amt });
+      if (res?.ok) notify(`Collected +${amt.toLocaleString()} eggs into your balance!`);
     }
     function copyRef() {
       const link = getRefLink();
       navigator.clipboard?.writeText(link);
-      notify("Copied:\n" + link);
+      notify("Referral link copied:\n" + link);
     }
     function shareRef() {
       const link = getRefLink();
@@ -718,13 +780,16 @@
       else window.open(shareUrl, "_blank");
     }
 
-    function adminCreatePromo() {
-      apiCall("admin_create_promo", {
+    async function adminCreatePromo() {
+      const res = await apiCall("admin_create_promo", {
         code: document.getElementById("admPromoCode").value.trim(),
-        reward: Number(document.getElementById("admPromoReward").value || 500),
-        usesLeft: Number(document.getElementById("admPromoUses").value || 20)
+        reward: Number(document.getElementById("admPromoReward").value || 250),
+        usesLeft: Number(document.getElementById("admPromoUses").value || 2500)
       });
       document.getElementById("admPromoCode").value = "";
+      if (res?.ok) {
+        notify(res.channelPosted ? "Promo created & posted to @G15Am!" : "Promo created! (Make sure @Bd_Empier_Bot is admin in @G15Am)");
+      }
     }
     function adminCreateTask() {
       apiCall("admin_create_task", {
@@ -754,6 +819,8 @@
       const rate = getRate();
       const cap = getCap();
       const claimed = Boolean(u.welcomeClaimed);
+      const basketVal = Math.floor(Number(u.basketEggs || 0));
+      const pct = cap > 0 ? Math.min(100, ((Number(u.basketEggs || 0) / cap) * 100)).toFixed(1) : 0;
 
       document.getElementById("bottomNav").classList.toggle("has-admin", isAdmin);
       document.getElementById("navAdmin").classList.toggle("visible", isAdmin);
@@ -763,8 +830,11 @@
       document.getElementById("uiEggs").textContent = Number(u.eggs || 0).toLocaleString();
       document.getElementById("walletEggs").textContent = Number(u.eggs || 0).toLocaleString();
 
-      document.getElementById("uiRate").textContent = `${rate} eggs/h`;
-      document.getElementById("uiBasket").textContent = `${Math.floor(u.basketEggs || 0)} / ${cap}`;
+      document.getElementById("miningRing").style.setProperty("--prog", `${pct}%`);
+      document.getElementById("ringEggs").textContent = basketVal.toLocaleString();
+      document.getElementById("ringCap").textContent = `Cap: ${cap.toLocaleString()} eggs`;
+      document.getElementById("uiRate").textContent = `${rate.toLocaleString()} eggs/h`;
+      document.getElementById("uiBasket").textContent = `${basketVal.toLocaleString()} / ${cap.toLocaleString()}`;
 
       document.getElementById("topWelcomeBtn").style.display = claimed ? "none" : "inline-block";
       document.getElementById("welcomeCard").style.display = claimed ? "none" : "flex";
@@ -773,7 +843,7 @@
         .map(b => `<span class="bird-chip">${b.icon} ${b.name} x${u.birds[b.id]}</span>`)
         .join("");
       document.getElementById("farmBirds").innerHTML =
-        birdChips || `<span style="color:var(--muted);font-size:12px;">0 birds owned. Buy 1 bird in Packs to start laying eggs.</span>`;
+        birdChips || `<span style="color:var(--muted);font-size:12px;">0 birds owned. Buy 1 bird in Packs to start mining eggs.</span>`;
 
       document.getElementById("packsList").innerHTML = BIRDS.map(b => `
         <div class="pack-item">
@@ -858,7 +928,7 @@
       const cap = getCap();
       const perSec = getRate() / 3600;
       if (perSec > 0 && (appData.user.basketEggs || 0) < cap) {
-        appData.user.basketEggs = Math.min(cap, (appData.user.basketEggs || 0) + perSec);
+        appData.user.basketEggs = Math.min(cap, Number(appData.user.basketEggs || 0) + perSec);
         render();
       }
     }, 1000);
