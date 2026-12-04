@@ -378,14 +378,17 @@
     </div>
 
     <div class="grid-2" style="margin-bottom:12px;">
-      <button class="btn-emerald" onclick="toggleWalletPanel('deposit')">🪙 Deposit</button>
-      <button class="btn-blue" onclick="toggleWalletPanel('withdraw')">↑ Withdraw</button>
+      <button class="btn-emerald" id="btnShowDeposit" onclick="toggleWalletPanel('deposit')">🪙 Deposit</button>
+      <button class="btn-blue" id="btnShowWithdraw" onclick="toggleWalletPanel('withdraw')">↑ Withdraw</button>
     </div>
 
-    <!-- DEPOSIT BOX -->
-    <div class="card" id="depositBox">
-      <b>🪙 Deposit Coins ($1.00 = 10,000 Coins)</b>
-      <p style="font-size:11.5px;color:var(--muted);margin:3px 0 8px;">Select package & network, copy address, and submit TX/note</p>
+    <!-- DEPOSIT BOX (HIDDEN UNTIL CLICKED) -->
+    <div class="card" id="depositBox" style="display:none;">
+      <div class="flex-between" style="margin-bottom:4px;">
+        <b>🪙 Deposit Coins ($1.00 = 10,000 Coins)</b>
+        <button class="toast-close" onclick="toggleWalletPanel(null)">✕</button>
+      </div>
+      <p style="font-size:11.5px;color:var(--muted);margin:3px 0 8px;">Select package & coin (GRAM or USDT), copy address, and submit</p>
 
       <div class="grid-3">
         <button class="chip-opt active" data-pkg="10000" onclick="selectPkg(10000)">10,000 ($1)</button>
@@ -396,14 +399,21 @@
         <button class="chip-opt" data-pkg="500000" onclick="selectPkg(500000)">500K ($50)</button>
       </div>
 
-      <div class="net-card active" id="net-GRAM_TON" onclick="selectNet('GRAM_TON')">
-        <div><b>GRAM / TON (TON Network)</b><br><small style="color:var(--muted);">Send TON (GRAM) or TON tokens</small></div>
-        <span style="color:var(--gold);font-weight:900;" id="amt-GRAM_TON">1.21 GRAM</span>
+      <!-- SEPARATE GRAM & USDT CARDS -->
+      <div class="net-card active" id="net-GRAM" onclick="selectNet('GRAM')">
+        <div>
+          <b>💎 GRAM (TON Network)</b><br>
+          <small style="color:var(--muted);">Pay with GRAM • Separate TON wallet</small>
+        </div>
+        <span style="color:var(--gold);font-weight:900;" id="amt-GRAM">1.21 GRAM</span>
       </div>
 
-      <div class="net-card" id="net-USDT_BEP20" onclick="selectNet('USDT_BEP20')">
-        <div><b>USDT (BNB Chain / BEP20)</b><br><small style="color:var(--muted);">Send only on BNB Chain network</small></div>
-        <span style="color:var(--gold);font-weight:900;" id="amt-USDT_BEP20">1.00 USDT</span>
+      <div class="net-card" id="net-USDT" onclick="selectNet('USDT')">
+        <div>
+          <b>💵 USDT (BEP20 / BNB Chain)</b><br>
+          <small style="color:var(--muted);">Pay with USDT • Separate BNB Chain wallet</small>
+        </div>
+        <span style="color:var(--gold);font-weight:900;" id="amt-USDT">1.00 USDT</span>
       </div>
 
       <div class="flex-between" style="margin:8px 0 6px;">
@@ -415,9 +425,12 @@
       <button class="btn-gold" style="width:100%;" onclick="submitDeposit()">Confirm Deposit Request</button>
     </div>
 
-    <!-- WITHDRAW BOX -->
+    <!-- WITHDRAW BOX (HIDDEN UNTIL CLICKED) -->
     <div class="card" id="withdrawBox" style="display:none;">
-      <b style="display:block;margin-bottom:8px;">💸 New Withdrawal (Min 1,000 Eggs)</b>
+      <div class="flex-between" style="margin-bottom:8px;">
+        <b>💸 New Withdrawal (Min 1,000 Eggs)</b>
+        <button class="toast-close" onclick="toggleWalletPanel(null)">✕</button>
+      </div>
       <div class="grid-3">
         <button class="method-btn active" id="wm-GRAM" onclick="setWithdrawMethod('GRAM')">GRAM</button>
         <button class="method-btn" id="wm-TON" onclick="setWithdrawMethod('TON')">TON</button>
@@ -535,8 +548,8 @@
     const ADMIN_ID = "5330848428";
     const BOT_USERNAME = "Bd_Empier_Bot";
     const DEPOSIT_ADDRS = {
-      GRAM_TON: "UQCg13M8s3ZgaNINOKLm_av5AoNEXOYcAYJdgb-vGo6ath83",
-      USDT_BEP20: "0x70F058D08130B62dDfB46C8163f905Bc8f73142D"
+      GRAM: "UQCg13M8s3ZgaNINOKLm_av5AoNEXOYcAYJdgb-vGo6ath83",
+      USDT: "0x70F058D08130B62dDfB46C8163f905Bc8f73142D"
     };
 
     const tg = window.Telegram?.WebApp;
@@ -584,7 +597,8 @@
 
     let wdMethod = "GRAM";
     let depCoins = 10000;
-    let depNet = "GRAM_TON";
+    let depNet = "GRAM";
+    let activeWalletPanel = null;
     let autoWelcomeAttempted = false;
     let toastTimer = null;
 
@@ -612,8 +626,9 @@
     }
 
     function toggleWalletPanel(mode) {
-      document.getElementById("depositBox").style.display = mode === "deposit" ? "block" : "none";
-      document.getElementById("withdrawBox").style.display = mode === "withdraw" ? "block" : "none";
+      activeWalletPanel = (mode === null || activeWalletPanel === mode) ? null : mode;
+      document.getElementById("depositBox").style.display = activeWalletPanel === "deposit" ? "block" : "none";
+      document.getElementById("withdrawBox").style.display = activeWalletPanel === "withdraw" ? "block" : "none";
     }
 
     function selectPkg(coins) {
@@ -621,20 +636,20 @@
       document.querySelectorAll("[data-pkg]").forEach(el => el.classList.toggle("active", Number(el.dataset.pkg) === coins));
       const usd = (coins / 10000).toFixed(2);
       const gram = ((coins / 10000) * 1.2107).toFixed(4);
-      document.getElementById("amt-USDT_BEP20").textContent = `${usd} USDT`;
-      document.getElementById("amt-GRAM_TON").textContent = `${gram} GRAM`;
+      document.getElementById("amt-USDT").textContent = `${usd} USDT`;
+      document.getElementById("amt-GRAM").textContent = `${gram} GRAM`;
     }
 
     function selectNet(net) {
       depNet = net;
-      ["GRAM_TON", "USDT_BEP20"].forEach(k => document.getElementById("net-" + k).classList.toggle("active", k === net));
+      ["GRAM", "USDT"].forEach(k => document.getElementById("net-" + k).classList.toggle("active", k === net));
       document.getElementById("depAddress").textContent = DEPOSIT_ADDRS[net];
     }
 
     function copyDepositAddr() {
       const addr = DEPOSIT_ADDRS[depNet];
       navigator.clipboard?.writeText(addr);
-      notify("Copied address:\n" + addr);
+      notify(`Copied ${depNet} address:\n` + addr);
     }
 
     async function submitDeposit() {
