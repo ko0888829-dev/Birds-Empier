@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Bird Farm Mini App</title>
+  <title>Birds Empire</title>
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
   <style>
     :root {
@@ -64,7 +64,7 @@
     .roaming-bird { position: absolute; width: 60px; height: 60px; display: grid; place-items: center; cursor: pointer; z-index: 7; filter: drop-shadow(0 4px 5px rgba(0,0,0,0.24)); }
 
     .empty-cta {
-      position: absolute; left: 50%; top: 300px; transform: translateX(-50%);
+      position: absolute; left: 50%; top: 295px; transform: translateX(-50%);
       width: calc(100% - 32px); max-width: 350px; z-index: 9;
       background: var(--surface); border: 2px solid #cbe0b6; border-radius: 18px;
       padding: 14px; text-align: center; box-shadow: 0 10px 24px rgba(0,0,0,0.22);
@@ -148,15 +148,21 @@
     }
     .egg-tag { display: inline-block; background: #d9f2b4; color: #265912; font-weight: 800; font-size: 11px; padding: 2px 7px; border-radius: 7px; margin-top: 3px; }
 
+    .ref-box {
+      background: #e6f2d8; border: 1.5px solid #c5dcb0; border-radius: 12px;
+      padding: 9px 10px; font-size: 12px; font-weight: 700; word-break: break-all; margin: 8px 0;
+    }
+
     .bottom-nav {
       position: fixed; left: 0; right: 0; bottom: 0;
       background: rgba(248, 250, 240, 0.98); border-top: 2px solid #d4dec9;
-      display: grid; grid-template-columns: repeat(4, 1fr); z-index: 30;
+      display: grid; grid-template-columns: repeat(5, 1fr); z-index: 30;
     }
+    .bottom-nav.has-admin { grid-template-columns: repeat(6, 1fr); }
     .nav-btn {
-      border: none; background: transparent; padding: 8px 4px;
+      border: none; background: transparent; padding: 8px 2px;
       display: flex; flex-direction: column; align-items: center; gap: 2px;
-      font-size: 11px; font-weight: 800; color: var(--muted); cursor: pointer;
+      font-size: 10.5px; font-weight: 800; color: var(--muted); cursor: pointer;
     }
     .nav-btn.active { color: var(--ink); background: #fff8dc; border-top: 3px solid var(--gold); }
     #navAdminBtn { display: none; }
@@ -193,9 +199,9 @@
     </div>
   </div>
 
-  <!-- TAB 1: FARM -->
+  <!-- 1. FARM TAB -->
   <section id="screen-farm" class="screen active">
-    <div class="farm-scene" id="farmScene">
+    <div class="farm-scene">
       <svg viewBox="0 0 400 520" width="100%" height="100%" preserveAspectRatio="none" style="position:absolute;inset:0;pointer-events:none;">
         <path d="M120 260 C125 330, 100 390, 112 490 L166 490 C154 390, 178 330, 165 260 Z" fill="#e5be85" stroke="#b58950" stroke-width="2"/>
         <ellipse cx="95" cy="255" rx="64" ry="12" fill="rgba(0,0,0,0.22)"/>
@@ -242,30 +248,68 @@
     </div>
   </section>
 
-  <!-- TAB 2: PACKS & TASKS & PROMO REDEEM -->
+  <!-- 2. PACKS TAB -->
   <section id="screen-packs" class="screen">
     <div class="banner">
-      <h2>Bird Packs & Tasks</h2>
-      <p>Buy birds, redeem promo codes & complete tasks</p>
+      <h2>Bird Packs</h2>
+      <p>Buy birds with your coins to produce eggs</p>
+    </div>
+    <div id="packsList"></div>
+  </section>
+
+  <!-- 3. TASKS TAB (SEPARATE TAB) -->
+  <section id="screen-tasks" class="screen">
+    <div class="banner">
+      <h2>Daily Tasks</h2>
+      <p>Complete tasks & redeem promo codes for coins</p>
     </div>
 
     <div class="promo-card">
       <b>🎟 Redeem Promo Code</b>
       <div class="promo-row">
-        <input id="promoInput" placeholder="Enter promo code (e.g. WELCOME1000)" />
+        <input id="promoInput" placeholder="Enter promo code" />
         <button class="btn-green" onclick="redeemPromo()">Redeem</button>
       </div>
     </div>
 
-    <div id="packsList"></div>
-
     <div class="card">
-      <b style="display:block;margin-bottom:8px;">📋 Tasks</b>
+      <b style="display:block;margin-bottom:8px;">📋 Available Tasks</b>
       <div id="tasksList"></div>
     </div>
   </section>
 
-  <!-- TAB 3: WALLET & WITHDRAW -->
+  <!-- 4. FRIENDS / REFERRAL TAB (SEPARATE TAB) -->
+  <section id="screen-friends" class="screen">
+    <div class="banner">
+      <h2>Friends & Referrals</h2>
+      <p>Invite friends & earn referral bonus coins</p>
+    </div>
+
+    <div class="card">
+      <b>🎁 Your Referral Link</b>
+      <div class="ref-box" id="refLinkBox">https://t.me/BirdsEmpireBot?start=5330848428</div>
+      <div class="grid-2">
+        <button class="btn-green" onclick="copyRef()">📋 Copy Link</button>
+        <button class="btn-gold" onclick="shareRef()">✈ Share</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="grid-2" style="text-align:center;">
+        <div>
+          <small style="color:var(--muted);font-weight:700;">INVITED FRIENDS</small>
+          <div style="font-size:22px;font-weight:900;" id="refCount">0</div>
+        </div>
+        <div>
+          <small style="color:var(--muted);font-weight:700;">REFERRAL BONUS</small>
+          <div style="font-size:22px;font-weight:900;color:var(--green-d);" id="refEarned">+250 / friend</div>
+        </div>
+      </div>
+      <div id="invitedList" style="font-size:12px;margin-top:10px;"></div>
+    </div>
+  </section>
+
+  <!-- 5. WALLET & WITHDRAW TAB -->
   <section id="screen-wallet" class="screen">
     <div class="banner">
       <h2>Wallet & Withdraw</h2>
@@ -301,7 +345,7 @@
     </div>
   </section>
 
-  <!-- TAB 4: ADMIN PANEL (ADMIN_ID: 5330848428) -->
+  <!-- 6. ADMIN PANEL TAB (ADMIN_ID: 5330848428) -->
   <section id="screen-admin" class="screen">
     <div class="banner">
       <h2>Admin Panel</h2>
@@ -352,19 +396,23 @@
     </div>
   </section>
 
-  <nav class="bottom-nav">
+  <nav class="bottom-nav" id="bottomNav">
     <button class="nav-btn active" data-tab="farm" onclick="openTab('farm')"><span>🏡</span>Farm</button>
     <button class="nav-btn" data-tab="packs" onclick="openTab('packs')"><span>🌾</span>Packs</button>
+    <button class="nav-btn" data-tab="tasks" onclick="openTab('tasks')"><span>📋</span>Tasks</button>
+    <button class="nav-btn" data-tab="friends" onclick="openTab('friends')"><span>🎁</span>Friends</button>
     <button class="nav-btn" data-tab="wallet" onclick="openTab('wallet')"><span>👛</span>Wallet</button>
     <button class="nav-btn" id="navAdminBtn" data-tab="admin" onclick="openTab('admin')"><span>🛡️</span>Admin</button>
   </nav>
 
   <script>
     const ADMIN_ID = "5330848428";
+    const BOT_USERNAME = "BirdsEmpireBot";
     const tg = window.Telegram?.WebApp;
     if (tg) { tg.ready(); tg.expand(); }
 
     const tgUser = tg?.initDataUnsafe?.user || { id: ADMIN_ID, first_name: "Admin", username: "admin" };
+    const startParam = tg?.initDataUnsafe?.start_param || new URLSearchParams(location.search).get("start") || "";
     const userId = String(tgUser.id || ADMIN_ID);
     const isAdmin = userId === ADMIN_ID;
 
@@ -387,6 +435,7 @@
         basketHours: 8,
         birds: { yellow: 0, green: 0, red: 0, blue: 0 },
         completedTasks: [],
+        referrals: [],
         history: []
       },
       promoCodes: [],
@@ -411,7 +460,7 @@
     }
 
     function notify(msg) {
-      if (tg?.showPopup) tg.showPopup({ title: "Bird Farm", message: msg, buttons: [{ type: "ok" }] });
+      if (tg?.showPopup) tg.showPopup({ title: "Birds Empire", message: msg, buttons: [{ type: "ok" }] });
       else alert(msg);
     }
 
@@ -457,7 +506,7 @@
 
     async function loadInitial() {
       try {
-        const res = await fetch(`/api/state?userId=${encodeURIComponent(userId)}`);
+        const res = await fetch(`/api/state?userId=${encodeURIComponent(userId)}&referrerId=${encodeURIComponent(startParam)}&firstName=${encodeURIComponent(tgUser.first_name || "Farmer")}&username=${encodeURIComponent(tgUser.username || "player")}`);
         const data = await res.json();
         if (data.ok) {
           appData = data;
@@ -500,6 +549,19 @@
       apiCall("collect_eggs", { eggs: amt });
     }
 
+    function copyRef() {
+      const link = `https://t.me/${BOT_USERNAME}?start=${userId}`;
+      navigator.clipboard?.writeText(link);
+      notify("Referral link copied!");
+    }
+
+    function shareRef() {
+      const link = `https://t.me/${BOT_USERNAME}?start=${userId}`;
+      const shareUrl = `https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent("Join Birds Empire and claim 1,000 welcome coins!")}`;
+      if (tg?.openTelegramLink) tg.openTelegramLink(shareUrl);
+      else window.open(shareUrl, "_blank");
+    }
+
     function adminCreatePromo() {
       apiCall("admin_create_promo", {
         code: document.getElementById("admPromoCode").value.trim(),
@@ -537,6 +599,7 @@
       const rate = getRate();
       const cap = getCap();
 
+      document.getElementById("bottomNav").classList.toggle("has-admin", isAdmin);
       document.getElementById("navAdminBtn").classList.toggle("visible", isAdmin);
       document.getElementById("uiName").textContent = u.firstName || "Farmer";
       document.getElementById("uiMeta").textContent = `ID: ${u.id}${isAdmin ? " • ADMIN" : ""}`;
@@ -589,6 +652,13 @@
           </div>
         `;
       }).join("");
+
+      const refs = u.referrals || [];
+      document.getElementById("refLinkBox").textContent = `https://t.me/${BOT_USERNAME}?start=${u.id}`;
+      document.getElementById("refCount").textContent = refs.length;
+      document.getElementById("invitedList").innerHTML = refs.length
+        ? refs.map(r => `<div class="row-between" style="padding:5px 0;border-bottom:1px solid #e2ecd6;"><span>@${r.username || r.id}</span><b>+250 🪙</b></div>`).join("")
+        : `<div style="color:var(--muted);">No friends invited yet.</div>`;
 
       document.getElementById("withdrawList").innerHTML = (appData.withdrawals || []).length
         ? appData.withdrawals.map(w => `
