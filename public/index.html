@@ -111,7 +111,6 @@
     .page-title h2 { font-size: 20px; font-weight: 900; }
     .page-title p { font-size: 12px; color: var(--muted); margin-top: 2px; }
 
-    /* Circular Mining Ring */
     .circle-mining-wrap { display: flex; flex-direction: column; align-items: center; padding: 8px 0 14px; }
     .mining-ring {
       position: relative; width: 210px; height: 210px; border-radius: 50%;
@@ -365,7 +364,7 @@
     </div>
   </section>
 
-  <!-- 5. WALLET (DEPOSIT + WITHDRAW + REINVEST) -->
+  <!-- 5. WALLET -->
   <section id="screen-wallet" class="screen">
     <div class="page-title">
       <h2>Your Wallet</h2>
@@ -397,23 +396,18 @@
         <button class="chip-opt" data-pkg="500000" onclick="selectPkg(500000)">500K ($50)</button>
       </div>
 
-      <div class="net-card active" id="net-USDT_TON" onclick="selectNet('USDT_TON')">
-        <div><b>USDT (TON)</b><br><small style="color:var(--muted);">Send on TON network</small></div>
-        <span style="color:var(--gold);font-weight:900;" id="amt-USDT_TON">1.00 USDT</span>
-      </div>
-
-      <div class="net-card" id="net-USDT_BEP20" onclick="selectNet('USDT_BEP20')">
-        <div><b>USDT (BEP20)</b><br><small style="color:var(--muted);">Send on BNB Smart Chain</small></div>
-        <span style="color:var(--gold);font-weight:900;" id="amt-USDT_BEP20">1.00 USDT</span>
-      </div>
-
-      <div class="net-card" id="net-GRAM_TON" onclick="selectNet('GRAM_TON')">
-        <div><b>GRAM (TON)</b><br><small style="color:var(--muted);">Send on TON network</small></div>
+      <div class="net-card active" id="net-GRAM_TON" onclick="selectNet('GRAM_TON')">
+        <div><b>GRAM / TON (TON Network)</b><br><small style="color:var(--muted);">Send TON (GRAM) or TON tokens</small></div>
         <span style="color:var(--gold);font-weight:900;" id="amt-GRAM_TON">1.21 GRAM</span>
       </div>
 
+      <div class="net-card" id="net-USDT_BEP20" onclick="selectNet('USDT_BEP20')">
+        <div><b>USDT (BNB Chain / BEP20)</b><br><small style="color:var(--muted);">Send only on BNB Chain network</small></div>
+        <span style="color:var(--gold);font-weight:900;" id="amt-USDT_BEP20">1.00 USDT</span>
+      </div>
+
       <div class="flex-between" style="margin:8px 0 6px;">
-        <div class="addr-box" style="flex:1;" id="depAddress">UQAA-KLBcFcNrrq6aRmjCj9d00Vp1WyXeYkdy9I671-fS59P</div>
+        <div class="addr-box" style="flex:1;" id="depAddress">UQCg13M8s3ZgaNINOKLm_av5AoNEXOYcAYJdgb-vGo6ath83</div>
         <button class="btn-emerald" onclick="copyDepositAddr()">Copy</button>
       </div>
 
@@ -541,9 +535,8 @@
     const ADMIN_ID = "5330848428";
     const BOT_USERNAME = "Bd_Empier_Bot";
     const DEPOSIT_ADDRS = {
-      USDT_TON: "UQAA-KLBcFcNrrq6aRmjCj9d00Vp1WyXeYkdy9I671-fS59P",
-      USDT_BEP20: "0xbaa0C91CeD82D5726f3986bb4B9de0493D287b8F",
-      GRAM_TON: "UQDA7N1ebIflQTN0DeGDDcq23tuguFqx-eIhFivP7r5B7keP"
+      GRAM_TON: "UQCg13M8s3ZgaNINOKLm_av5AoNEXOYcAYJdgb-vGo6ath83",
+      USDT_BEP20: "0x70F058D08130B62dDfB46C8163f905Bc8f73142D"
     };
 
     const tg = window.Telegram?.WebApp;
@@ -591,7 +584,7 @@
 
     let wdMethod = "GRAM";
     let depCoins = 10000;
-    let depNet = "USDT_TON";
+    let depNet = "GRAM_TON";
     let autoWelcomeAttempted = false;
     let toastTimer = null;
 
@@ -628,14 +621,13 @@
       document.querySelectorAll("[data-pkg]").forEach(el => el.classList.toggle("active", Number(el.dataset.pkg) === coins));
       const usd = (coins / 10000).toFixed(2);
       const gram = ((coins / 10000) * 1.2107).toFixed(4);
-      document.getElementById("amt-USDT_TON").textContent = `${usd} USDT`;
       document.getElementById("amt-USDT_BEP20").textContent = `${usd} USDT`;
       document.getElementById("amt-GRAM_TON").textContent = `${gram} GRAM`;
     }
 
     function selectNet(net) {
       depNet = net;
-      ["USDT_TON", "USDT_BEP20", "GRAM_TON"].forEach(k => document.getElementById("net-" + k).classList.toggle("active", k === net));
+      ["GRAM_TON", "USDT_BEP20"].forEach(k => document.getElementById("net-" + k).classList.toggle("active", k === net));
       document.getElementById("depAddress").textContent = DEPOSIT_ADDRS[net];
     }
 
