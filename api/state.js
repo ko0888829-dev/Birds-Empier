@@ -35,7 +35,11 @@ function defaultUser(id, firstName = "Farmer", username = "", bio = "", photoUrl
     lastDepositAt: 0,
     lastReinvestAt: 0,
     lastInviteAt: 0,
+    dailyShareCount: 0,
+    lastShareAt: 0,
     totalBirdsBought: 0,
+    pendingRefCoins: 0,
+    pendingRefItems: [],
     refCoinsEarned: 0,
     refTopupsCount: 0,
     line1Count: 0,
@@ -81,6 +85,12 @@ function syncBasket(u, now = Date.now()) {
     u.basketEggs = Math.min(cap, Number(u.basketEggs) || 0);
   }
   u.lastTick = now;
+
+  // Reset daily share counter every 24h
+  const oneDayMs = 24 * 60 * 60 * 1000;
+  if (Number(u.lastShareAt || 0) > 0 && (now - Number(u.lastShareAt || 0)) >= oneDayMs) {
+    u.dailyShareCount = 0;
+  }
   return u;
 }
 
@@ -88,7 +98,7 @@ function hasDailyLoginClaimed(u) {
   return Number(u?.dailyStreak || 0) > 0 || Number(u?.lastDailyLoginAt || 0) > 0;
 }
 
-async function distributeThreeLevelRefReward(users, buyerUser, baseCoins, now) {
+async function queueThreeLevelRefReward(users, buyerUser, baseCoins, sourceLabel, now) {
   if (!baseCoins || baseCoins <= 0) return;
   if (!hasDailyLoginClaimed(buyerUser)) return;
 
@@ -101,19 +111,19 @@ async function distributeThreeLevelRefReward(users, buyerUser, baseCoins, now) {
     const bonus = Math.floor(baseCoins * rates[level]);
 
     if (bonus > 0) {
-      upline.coins = (Number(upline.coins) || 0) + bonus;
-      upline.refCoinsEarned = (Number(upline.refCoinsEarned) || 0) + bonus;
-      if (level === 0) {
-        upline.refTopupsCount = (Number(upline.refTopupsCount) || 0) + 1;
-      }
-      upline.history = [
+      upline.pendingRefCoins = (Number(upline.pendingRefCoins) || 0) + bonus;
+      upline.pendingRefItems = [
         {
-          title: `L${level + 1} (${Math.round(rates[level] * 100)}%) from @${buyerUser.username}`,
-          delta: `+${bonus.toLocaleString()} 🪙`,
+          id: `ref_${now}_${level}_${buyerUser.id}`,
+          fromUser: buyerUser.username || buyerUser.firstName,
+          line: level + 1,
+          pct: Math.round(rates[level] * 100),
+          label: `${buyerUser.username || buyerUser.firstName} ${sourceLabel} (L${level + 1})`,
+          amount: bonus,
           time: new Date(now).toLocaleTimeString()
         },
-        ...(upline.history || [])
-      ].slice(0, 25);
+        ...(upline.pendingRefItems || [])
+      ].slice(0, 20);
       await writePath(`bird_farm/users/${upline.id}`, upline);
     }
 
@@ -201,6 +211,7 @@ async function ensureBootstrapped() {
   }
 
   const defaultTasksList = [
+    { id: "dt_share3", category: "daily", checkType: "share_3_chats", title: "Share bot to 3 chats today (3/3)", url: "", reward: 60 },
     { id: "dt_dp", category: "daily", checkType: "daily_deposit", title: "Make a purchase today (top up)", url: "", reward: 500 },
     { id: "dt_reinvest", category: "daily", checkType: "daily_reinvest", title: "Reinvest eggs today", url: "", reward: 30 },
     { id: "dt_name", category: "daily", checkType: "name_bot", title: `Put @${BOT_USERNAME} in your Telegram name`, url: "", reward: 30 },
@@ -218,10 +229,17 @@ async function ensureBootstrapped() {
     tasks = tasks
       .filter(t => !/channel/i.test(String(t.title || "")))
       .map(t => ({ ...t, category: t.category || "tasks", checkType: t.checkType || "manual" }));
-    if (tasks.length === 0) {
-      tasks = defaultTasksList;
-      await writePath("bird_farm/tasks", tasks);
+    if (!tasks.some(t => t.checkType === "share_3_chats")) {
+      tasks.unshift({
+        id: "dt_share3",
+        category: "daily",
+        checkType: "share_3_chats",
+        title: "Share bot to 3 chats today (3/3)",
+        url: "",
+        reward: 60
+      });
     }
+    await writePath("bird_farm/tasks", tasks);
   }
 
   let sponsoredTasks = await readPath("bird_farm/sponsoredTasks", null);
@@ -251,43 +269,79 @@ async function ensureBootstrapped() {
   return { users, promoCodes, tasks, sponsoredTasks, withdrawals, deposits };
 }
 
-function verifyTaskRequirement(u, task, now) {
+function isTaskReadyToClaim(u, task, now) {
   const checkType = task.checkType || "manual";
   const oneDayMs = 24 * 60 * 60 * 1000;
 
+  if (checkType === "share_3_chats") {
+    const recentShare = (now - Number(u.lastShareAt || 0)) < oneDayMs;
+    return recentShare && Number(u.dailyShareCount || 0) >= 3;
+  }
   if (checkType === "daily_deposit") {
-    if (!Number(u.lastDepositAt || 0) || (now - Number(u.lastDepositAt || 0)) >= oneDayMs) {
-      return "You must make a deposit/top-up today before claiming this reward.";
-    }
-  } else if (checkType === "daily_reinvest") {
-    if (!Number(u.lastReinvestAt || 0) || (now - Number(u.lastReinvestAt || 0)) >= oneDayMs) {
-      return "You must reinvest eggs today before claiming this reward.";
-    }
-  } else if (checkType === "daily_invite") {
-    if (!Number(u.lastInviteAt || 0) || (now - Number(u.lastInviteAt || 0)) >= oneDayMs) {
-      return "You must invite at least 1 friend today before claiming this reward.";
-    }
-  } else if (checkType === "name_bot") {
+    return Boolean(Number(u.lastDepositAt || 0)) && (now - Number(u.lastDepositAt || 0)) < oneDayMs;
+  }
+  if (checkType === "daily_reinvest") {
+    return Boolean(Number(u.lastReinvestAt || 0)) && (now - Number(u.lastReinvestAt || 0)) < oneDayMs;
+  }
+  if (checkType === "daily_invite") {
+    return Boolean(Number(u.lastInviteAt || 0)) && (now - Number(u.lastInviteAt || 0)) < oneDayMs;
+  }
+  if (checkType === "name_bot") {
     const fullName = String(u.firstName || "").toLowerCase();
     const handle = String(u.username || "").toLowerCase();
     const target = BOT_USERNAME.toLowerCase();
-    if (!fullName.includes(target) && !handle.includes(target)) {
+    return fullName.includes(target) || handle.includes(target);
+  }
+  if (checkType === "bio_link") {
+    const bio = String(u.bio || "").toLowerCase();
+    const target = BOT_USERNAME.toLowerCase();
+    return bio.includes(target) || bio.includes("t.me/");
+  }
+  if (checkType === "bought_bird") {
+    const owned = Object.values(u.birds || {}).reduce((s, c) => s + (Number(c) || 0), 0);
+    return owned > 0 || Number(u.totalBirdsBought || 0) > 0;
+  }
+  if (checkType === "invite_3") {
+    return (u.referrals || []).length >= 3;
+  }
+  return true;
+}
+
+function verifyTaskRequirement(u, task, now) {
+  const checkType = task.checkType || "manual";
+
+  if (checkType === "share_3_chats") {
+    const cnt = Number(u.dailyShareCount || 0);
+    if (!isTaskReadyToClaim(u, task, now)) {
+      return `You have shared to ${cnt}/3 chats today. Share to all 3 chats first to claim.`;
+    }
+  } else if (checkType === "daily_deposit") {
+    if (!isTaskReadyToClaim(u, task, now)) {
+      return "You must make a deposit/top-up today before claiming this reward.";
+    }
+  } else if (checkType === "daily_reinvest") {
+    if (!isTaskReadyToClaim(u, task, now)) {
+      return "You must reinvest eggs today before claiming this reward.";
+    }
+  } else if (checkType === "daily_invite") {
+    if (!isTaskReadyToClaim(u, task, now)) {
+      return "You must invite at least 1 friend today before claiming this reward.";
+    }
+  } else if (checkType === "name_bot") {
+    if (!isTaskReadyToClaim(u, task, now)) {
       return `Please put @${BOT_USERNAME} in your Telegram name or username first.`;
     }
   } else if (checkType === "bio_link") {
-    const bio = String(u.bio || "").toLowerCase();
-    const target = BOT_USERNAME.toLowerCase();
-    if (!bio.includes(target) && !bio.includes("t.me/")) {
-      return `Please put your t.me/${BOT_USERNAME} link in your Telegram Bio first.`;
+    if (!isTaskReadyToClaim(u, task, now)) {
+      return `Please enter your bio containing t.me/${BOT_USERNAME} and save/check it first.`;
     }
   } else if (checkType === "bought_bird") {
-    const owned = Object.values(u.birds || {}).reduce((s, c) => s + (Number(c) || 0), 0);
-    if (owned <= 0 && Number(u.totalBirdsBought || 0) <= 0) {
+    if (!isTaskReadyToClaim(u, task, now)) {
       return "You must buy at least 1 bird from Packs first.";
     }
   } else if (checkType === "invite_3") {
-    const invitedCnt = (u.referrals || []).length;
-    if (invitedCnt < 3) {
+    if (!isTaskReadyToClaim(u, task, now)) {
+      const invitedCnt = (u.referrals || []).length;
       return `You have invited ${invitedCnt}/3 friends. Invite 3 friends to claim.`;
     }
   }
@@ -324,7 +378,7 @@ export default async function handler(req, res) {
           dbState.users[uid].username = rawUsername;
           changed = true;
         }
-        if (req.query.bio !== undefined && dbState.users[uid].bio !== bio) {
+        if (bio && dbState.users[uid].bio !== bio) {
           dbState.users[uid].bio = bio;
           changed = true;
         }
@@ -345,11 +399,17 @@ export default async function handler(req, res) {
       }
 
       const isAdmin = Number(uid) === ADMIN_ID;
+      const uObj = dbState.users[uid];
+      const readyTaskIds = dbState.tasks
+        .filter(t => isTaskReadyToClaim(uObj, t, now))
+        .map(t => t.id);
+
       return res.status(200).json({
         ok: true,
         botUsername: BOT_USERNAME,
         promoChannel: PROMO_CHANNEL,
-        user: dbState.users[uid],
+        user: uObj,
+        readyTaskIds,
         promoCodes: dbState.promoCodes,
         tasks: dbState.tasks,
         sponsoredTasks: dbState.sponsoredTasks,
@@ -434,6 +494,42 @@ export default async function handler(req, res) {
         break;
       }
 
+      case "record_share_chat": {
+        const oneDayMs = 24 * 60 * 60 * 1000;
+        if (Number(u.lastShareAt || 0) > 0 && (now - Number(u.lastShareAt || 0)) >= oneDayMs) {
+          u.dailyShareCount = 0;
+        }
+        const nextCount = Math.min(3, (Number(u.dailyShareCount) || 0) + 1);
+        u.dailyShareCount = nextCount;
+        u.lastShareAt = now;
+        await writePath(`bird_farm/users/${uid}`, u);
+        break;
+      }
+
+      case "save_bio": {
+        const nextBio = String(payload.bio || "").trim();
+        u.bio = nextBio;
+        await writePath(`bird_farm/users/${uid}`, u);
+        break;
+      }
+
+      case "claim_referral_rewards": {
+        const pending = Number(u.pendingRefCoins || 0);
+        if (pending <= 0) {
+          return res.status(400).json({ ok: false, error: "No pending referral rewards to claim right now." });
+        }
+        u.coins = (Number(u.coins) || 0) + pending;
+        u.refCoinsEarned = (Number(u.refCoinsEarned) || 0) + pending;
+        u.pendingRefCoins = 0;
+        u.pendingRefItems = [];
+        u.history = [
+          { title: "Claimed Referral Rewards", delta: `+${pending.toLocaleString()} 🪙`, time: new Date().toLocaleTimeString() },
+          ...(u.history || [])
+        ].slice(0, 25);
+        await writePath(`bird_farm/users/${uid}`, u);
+        break;
+      }
+
       case "buy_bird": {
         const { birdId, qty = 1, cost = 1000 } = payload;
         const countQty = Math.max(1, Number(qty) || 1);
@@ -450,7 +546,7 @@ export default async function handler(req, res) {
           ...(u.history || [])
         ].slice(0, 25);
         await writePath(`bird_farm/users/${uid}`, u);
-        await distributeThreeLevelRefReward(dbState.users, u, total, now);
+        await queueThreeLevelRefReward(dbState.users, u, total, `bought ${birdId}`, now);
         break;
       }
 
@@ -551,7 +647,7 @@ export default async function handler(req, res) {
             ...(targetUsr.history || [])
           ].slice(0, 25);
           await writePath(`bird_farm/users/${dep.userId}`, targetUsr);
-          await distributeThreeLevelRefReward(dbState.users, targetUsr, addedCoins, now);
+          await queueThreeLevelRefReward(dbState.users, targetUsr, addedCoins, `topped up (${dep.method})`, now);
         }
         dep.status = nextStatus;
         dep.adminDismissed = true;
@@ -744,7 +840,7 @@ export default async function handler(req, res) {
           gramAmount,
           method,
           address,
-          status: "Pending",
+          status: "Processing",
           adminDismissed: false,
           time: new Date().toLocaleTimeString()
         };
@@ -820,7 +916,8 @@ export default async function handler(req, res) {
         if (!isAdmin) return res.status(403).json({ ok: false, error: "Admin permission required." });
         const wd = dbState.withdrawals.find(w => w.id === payload.withdrawId);
         if (!wd) return res.status(404).json({ ok: false, error: "Withdraw request not found." });
-        wd.status = payload.status || "Approved";
+        const nextSt = payload.status === "Approved" ? "Paid" : (payload.status || "Paid");
+        wd.status = nextSt;
         wd.adminDismissed = true;
         if (wd.status === "Rejected" && dbState.users[wd.userId]) {
           dbState.users[wd.userId].eggs += wd.amount;
@@ -834,13 +931,18 @@ export default async function handler(req, res) {
         return res.status(400).json({ ok: false, error: "Unknown action." });
     }
 
+    const readyTaskIds = dbState.tasks
+      .filter(t => isTaskReadyToClaim(u, t, now))
+      .map(t => t.id);
+
     return res.status(200).json({
       ok: true,
       botUsername: BOT_USERNAME,
       promoChannel: PROMO_CHANNEL,
       usdtAddress: USDT_BEP20_ADDR,
       channelPosted,
-      user: dbState.users[uid],
+      user: u,
+      readyTaskIds,
       promoCodes: dbState.promoCodes,
       tasks: dbState.tasks,
       sponsoredTasks: dbState.sponsoredTasks,
