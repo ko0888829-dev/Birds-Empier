@@ -15,11 +15,13 @@ const DAILY_REWARDS = [30, 40, 50, 60, 70, 80, 100];
 const SPONSOR_FEE_USDT = 2;
 const USDT_BEP20_ADDR = "0x70F058D08130B62dDfB46C8163f905Bc8f73142D";
 
-function defaultUser(id, firstName = "Farmer", username = "player", referredBy = null) {
+function defaultUser(id, firstName = "Farmer", username = "", photoUrl = "", referredBy = null) {
+  const cleanUser = String(username || "").replace(/^@/, "").trim() || `user_${id}`;
   return {
     id: String(id),
-    firstName,
-    username,
+    firstName: String(firstName || "Farmer").trim() || "Farmer",
+    username: cleanUser,
+    photoUrl: String(photoUrl || "").trim(),
     referredBy: referredBy || null,
     coins: 0,
     welcomeClaimed: false,
@@ -171,30 +173,41 @@ export default async function handler(req, res) {
     if (req.method === "GET") {
       const uid = String(req.query.userId || ADMIN_ID);
       const refId = String(req.query.referrerId || "").trim();
-      const firstName = String(req.query.firstName || "Farmer");
-      const username = String(req.query.username || "player");
+      const firstName = String(req.query.firstName || "Farmer").trim() || "Farmer";
+      const rawUsername = String(req.query.username || "").replace(/^@/, "").trim();
+      const photoUrl = String(req.query.photoUrl || "").trim();
 
       let changed = false;
       if (!dbState.users[uid]) {
         const validRef = refId && refId !== uid && dbState.users[refId] ? refId : null;
-        dbState.users[uid] = defaultUser(uid, firstName, username, validRef);
+        dbState.users[uid] = defaultUser(uid, firstName, rawUsername || `user_${uid}`, photoUrl, validRef);
         changed = true;
 
         if (validRef) {
           const inviter = dbState.users[validRef];
           inviter.referrals = inviter.referrals || [];
           if (!inviter.referrals.some(r => r.id === uid)) {
-            inviter.referrals.push({ id: uid, username });
+            inviter.referrals.push({ id: uid, username: dbState.users[uid].username });
             inviter.coins += 250;
             inviter.history = [
-              { title: `Referral @${username}`, delta: "+250 🪙", time: new Date().toLocaleTimeString() },
+              { title: `Referral @${dbState.users[uid].username}`, delta: "+250 🪙", time: new Date().toLocaleTimeString() },
               ...(inviter.history || [])
             ].slice(0, 25);
           }
         }
       } else {
-        dbState.users[uid].firstName = firstName;
-        dbState.users[uid].username = username;
+        if (firstName && dbState.users[uid].firstName !== firstName) {
+          dbState.users[uid].firstName = firstName;
+          changed = true;
+        }
+        if (rawUsername && dbState.users[uid].username !== rawUsername) {
+          dbState.users[uid].username = rawUsername;
+          changed = true;
+        }
+        if (photoUrl && dbState.users[uid].photoUrl !== photoUrl) {
+          dbState.users[uid].photoUrl = photoUrl;
+          changed = true;
+        }
       }
 
       const beforeBasket = dbState.users[uid].basketEggs || 0;
@@ -230,14 +243,16 @@ export default async function handler(req, res) {
       return res.status(405).json({ error: "Method not allowed" });
     }
 
-    const { action, userId, firstName, username, payload = {} } = req.body || {};
+    const { action, userId, firstName, username, photoUrl, payload = {} } = req.body || {};
     const uid = String(userId || ADMIN_ID);
+    const cleanUsername = String(username || "").replace(/^@/, "").trim();
     if (!dbState.users[uid]) {
-      dbState.users[uid] = defaultUser(uid, firstName, username);
+      dbState.users[uid] = defaultUser(uid, firstName, cleanUsername || `user_${uid}`, photoUrl || "");
     }
     const u = dbState.users[uid];
-    if (firstName) u.firstName = firstName;
-    if (username) u.username = username;
+    if (firstName) u.firstName = String(firstName).trim();
+    if (cleanUsername) u.username = cleanUsername;
+    if (photoUrl) u.photoUrl = String(photoUrl).trim();
 
     if (u.banned && action !== "admin_adjust_user") {
       return res.status(403).json({ ok: false, error: "Account is banned by Admin." });
