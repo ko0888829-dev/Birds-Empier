@@ -4,15 +4,12 @@ const BOT_TOKEN = process.env.BOT_TOKEN || "9287124035:AAFGsuqIJaVD_fERThEwYBkF3
 const ADMIN_ID = Number(process.env.ADMIN_ID || "5330848428");
 const BOT_USERNAME = "Bd_Empier_Bot";
 const PROMO_CHANNEL = "@G15Am";
-const DEFAULT_WEBAPP_URL = process.env.WEBAPP_URL || "https://birds-empire.vercel.app";
+const DEFAULT_WEBAPP_URL = "https://birds-empier.vercel.app";
 
-function getAppUrl(req, startParam = "") {
-  const proto = req.headers["x-forwarded-proto"] || "https";
-  const host = req.headers["x-forwarded-host"] || req.headers.host;
-  const base = host ? `${proto}://${host}` : DEFAULT_WEBAPP_URL;
-  if (!startParam) return base;
-  const sep = base.includes("?") ? "&" : "?";
-  return `${base}${sep}start=${encodeURIComponent(startParam)}`;
+function getAppUrl(startParam = "") {
+  if (!startParam) return DEFAULT_WEBAPP_URL;
+  const sep = DEFAULT_WEBAPP_URL.includes("?") ? "&" : "?";
+  return `${DEFAULT_WEBAPP_URL}${sep}start=${encodeURIComponent(startParam)}`;
 }
 
 async function tgCall(method, payload) {
@@ -106,7 +103,12 @@ async function ensureUserFromTelegram(tgUser, startParam = "") {
 
 export default async function handler(req, res) {
   if (req.method === "GET") {
-    return res.status(200).json({ ok: true, bot: BOT_USERNAME, status: "webhook active" });
+    return res.status(200).json({
+      ok: true,
+      bot: BOT_USERNAME,
+      webappUrl: DEFAULT_WEBAPP_URL,
+      status: "webhook active"
+    });
   }
 
   if (req.method !== "POST") {
@@ -129,7 +131,7 @@ export default async function handler(req, res) {
         const startParam = parts[1] || "";
         await ensureUserFromTelegram(from, startParam);
 
-        const appUrl = getAppUrl(req, startParam);
+        const appUrl = getAppUrl(startParam);
         const name = [from.first_name, from.last_name].filter(Boolean).join(" ") || "Farmer";
 
         await tgCall("sendMessage", {
@@ -149,7 +151,7 @@ export default async function handler(req, res) {
           }
         });
       } else if (text === "/help") {
-        const appUrl = getAppUrl(req);
+        const appUrl = getAppUrl();
         await tgCall("sendMessage", {
           chat_id: chatId,
           text:
