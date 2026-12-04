@@ -22,6 +22,7 @@ function defaultUser(id, firstName = "Farmer", username = "", bio = "", photoUrl
     firstName: String(firstName || "Farmer").trim() || "Farmer",
     username: cleanUser,
     bio: String(bio || "").trim(),
+    bioLinkAdded: false,
     photoUrl: String(photoUrl || "").trim(),
     referredBy: referredBy || null,
     coins: 0,
@@ -86,7 +87,6 @@ function syncBasket(u, now = Date.now()) {
   }
   u.lastTick = now;
 
-  // Reset daily share counter every 24h
   const oneDayMs = 24 * 60 * 60 * 1000;
   if (Number(u.lastShareAt || 0) > 0 && (now - Number(u.lastShareAt || 0)) >= oneDayMs) {
     u.dailyShareCount = 0;
@@ -211,13 +211,13 @@ async function ensureBootstrapped() {
   }
 
   const defaultTasksList = [
-    { id: "dt_share3", category: "daily", checkType: "share_3_chats", title: "Share bot to 3 chats today (3/3)", url: "", reward: 60 },
+    { id: "dt_share3", category: "daily", checkType: "share_3_chats", title: "Share bot to 3+ chats today", url: "", reward: 60 },
     { id: "dt_dp", category: "daily", checkType: "daily_deposit", title: "Make a purchase today (top up)", url: "", reward: 500 },
     { id: "dt_reinvest", category: "daily", checkType: "daily_reinvest", title: "Reinvest eggs today", url: "", reward: 30 },
     { id: "dt_name", category: "daily", checkType: "name_bot", title: `Put @${BOT_USERNAME} in your Telegram name`, url: "", reward: 30 },
     { id: "dt_inv1", category: "daily", checkType: "daily_invite", title: "Invite 1 friend today", url: "", reward: 50 },
     { id: "tk_buy_bird", category: "tasks", checkType: "bought_bird", title: "Buy a bird from Packs", url: "", reward: 150 },
-    { id: "tk_bio_link", category: "tasks", checkType: "bio_link", title: `Put ${BOT_USERNAME} link in your Bio`, url: "", reward: 200 },
+    { id: "tk_bio_link", category: "tasks", checkType: "bio_link", title: `Put invite link in your Bio`, url: "", reward: 200 },
     { id: "tk_inv3", category: "tasks", checkType: "invite_3", title: "Invite 3 Friends", url: "", reward: 300 }
   ];
 
@@ -228,13 +228,24 @@ async function ensureBootstrapped() {
   } else {
     tasks = tasks
       .filter(t => !/channel/i.test(String(t.title || "")))
-      .map(t => ({ ...t, category: t.category || "tasks", checkType: t.checkType || "manual" }));
+      .map(t => {
+        const cleanTitle =
+          t.checkType === "share_3_chats"
+            ? "Share bot to 3+ chats today"
+            : String(t.title || "").replace(/\s*\(\d+\/\d+\)/g, "").trim();
+        return {
+          ...t,
+          title: cleanTitle,
+          category: t.category || "tasks",
+          checkType: t.checkType || "manual"
+        };
+      });
     if (!tasks.some(t => t.checkType === "share_3_chats")) {
       tasks.unshift({
         id: "dt_share3",
         category: "daily",
         checkType: "share_3_chats",
-        title: "Share bot to 3 chats today (3/3)",
+        title: "Share bot to 3+ chats today",
         url: "",
         reward: 60
       });
@@ -269,6 +280,12 @@ async function ensureBootstrapped() {
   return { users, promoCodes, tasks, sponsoredTasks, withdrawals, deposits };
 }
 
+function hasValidBioLink(u) {
+  if (u.bioLinkAdded) return true;
+  const bio = String(u.bio || "").toLowerCase();
+  return bio.includes("t.me/") || bio.includes(BOT_USERNAME.toLowerCase()) || bio.includes("http");
+}
+
 function isTaskReadyToClaim(u, task, now) {
   const checkType = task.checkType || "manual";
   const oneDayMs = 24 * 60 * 60 * 1000;
@@ -293,9 +310,7 @@ function isTaskReadyToClaim(u, task, now) {
     return fullName.includes(target) || handle.includes(target);
   }
   if (checkType === "bio_link") {
-    const bio = String(u.bio || "").toLowerCase();
-    const target = BOT_USERNAME.toLowerCase();
-    return bio.includes(target) || bio.includes("t.me/");
+    return hasValidBioLink(u);
   }
   if (checkType === "bought_bird") {
     const owned = Object.values(u.birds || {}).reduce((s, c) => s + (Number(c) || 0), 0);
@@ -313,7 +328,7 @@ function verifyTaskRequirement(u, task, now) {
   if (checkType === "share_3_chats") {
     const cnt = Number(u.dailyShareCount || 0);
     if (!isTaskReadyToClaim(u, task, now)) {
-      return `You have shared to ${cnt}/3 chats today. Share to all 3 chats first to claim.`;
+      return `Share to at least 3 chats first (${cnt}/3 shared) to claim.`;
     }
   } else if (checkType === "daily_deposit") {
     if (!isTaskReadyToClaim(u, task, now)) {
@@ -332,8 +347,8 @@ function verifyTaskRequirement(u, task, now) {
       return `Please put @${BOT_USERNAME} in your Telegram name or username first.`;
     }
   } else if (checkType === "bio_link") {
-    if (!isTaskReadyToClaim(u, task, now)) {
-      return `Please enter your bio containing t.me/${BOT_USERNAME} and save/check it first.`;
+    if (!hasValidBioLink(u)) {
+      return `Put your invite link (https://t.me/${BOT_USERNAME}?start=${u.id}) in your Bio first, then tap Claim.`;
     }
   } else if (checkType === "bought_bird") {
     if (!isTaskReadyToClaim(u, task, now)) {
@@ -499,16 +514,18 @@ export default async function handler(req, res) {
         if (Number(u.lastShareAt || 0) > 0 && (now - Number(u.lastShareAt || 0)) >= oneDayMs) {
           u.dailyShareCount = 0;
         }
-        const nextCount = Math.min(3, (Number(u.dailyShareCount) || 0) + 1);
-        u.dailyShareCount = nextCount;
+        const addCount = Math.max(1, Number(payload.count || 1));
+        u.dailyShareCount = Math.min(3, (Number(u.dailyShareCount) || 0) + addCount);
         u.lastShareAt = now;
         await writePath(`bird_farm/users/${uid}`, u);
         break;
       }
 
-      case "save_bio": {
-        const nextBio = String(payload.bio || "").trim();
-        u.bio = nextBio;
+      case "mark_bio_ready": {
+        u.bioLinkAdded = true;
+        if (typeof payload.bio === "string" && payload.bio.trim()) {
+          u.bio = payload.bio.trim();
+        }
         await writePath(`bird_farm/users/${uid}`, u);
         break;
       }
@@ -684,6 +701,9 @@ export default async function handler(req, res) {
         const task = dbState.tasks.find(t => t.id === payload.taskId);
         if (!task) return res.status(404).json({ ok: false, error: "Task could not be found." });
 
+        if (task.checkType === "bio_link") {
+          u.bioLinkAdded = true;
+        }
         if (typeof payload.bioInput === "string" && payload.bioInput.trim()) {
           u.bio = payload.bioInput.trim();
         }
