@@ -429,7 +429,7 @@
   <section id="screen-tasks" class="screen">
     <div class="page-title">
       <h2>Tasks & Promo</h2>
-      <p>Daily login, share 3 chats, bio check & sponsored tasks</p>
+      <p>Daily login, share 3+ chats, bio link & sponsored tasks</p>
     </div>
 
     <div class="card">
@@ -465,24 +465,14 @@
       </div>
 
       <div class="card">
-        <div class="flex-between" style="margin-bottom:8px;">
-          <b>🔄 Every Day (Share 3 Chats & Tasks)</b>
-          <button class="btn-emerald" onclick="shareToChat()">✈ Share (<span id="shareProgText">0/3</span>)</button>
-        </div>
+        <b style="display:block;margin-bottom:8px;">🔄 Every Day Tasks</b>
         <div id="dailyTasksList"></div>
       </div>
     </div>
 
     <div id="panel-tasks" style="display:none;">
       <div class="card">
-        <b style="display:block;margin-bottom:4px;">📋 Bio Link & Verified Tasks</b>
-        <small style="display:block;color:var(--muted);margin-bottom:6px;">
-          Enter your bio link (e.g. https://t.me/Bd_Empier_Bot?start=...) & save to verify
-        </small>
-        <div class="flex-between" style="margin-bottom:6px;">
-          <input id="bioCheckInput" class="input-field" style="margin-bottom:0;" placeholder="Your Bio link (t.me/Bd_Empier_Bot)" />
-          <button class="btn-emerald" onclick="saveBioLink()">Save</button>
-        </div>
+        <b style="display:block;margin-bottom:6px;">📋 Tasks</b>
         <div id="normalTasksList"></div>
       </div>
     </div>
@@ -742,7 +732,7 @@
         <input id="admTaskReward" class="input-field" type="number" value="150" placeholder="Reward coins" />
       </div>
       <select id="admTaskCheck" class="input-field">
-        <option value="share_3_chats">Check: Share to 3 Chats Today</option>
+        <option value="share_3_chats">Check: Share to 3+ Chats Today</option>
         <option value="bought_bird">Check: Bought a Bird</option>
         <option value="bio_link">Check: Bio Link</option>
         <option value="name_bot">Check: Bot Name in Name/Username</option>
@@ -834,6 +824,7 @@
         firstName: resolvedFirstName,
         username: resolvedUsername,
         bio: resolvedBio,
+        bioLinkAdded: false,
         photoUrl: resolvedPhotoUrl,
         coins: 0,
         welcomeClaimed: false,
@@ -957,25 +948,23 @@
       });
     }
 
-    async function shareToChat() {
+    async function shareTo3Chats() {
       const link = getRefLink();
       const shareUrl = `https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent("Join Birds Empire and claim 1,000 welcome coins!")}`;
       if (tg?.openTelegramLink) tg.openTelegramLink(shareUrl);
       else window.open(shareUrl, "_blank");
 
-      const res = await apiCall("record_share_chat");
+      const res = await apiCall("record_share_chat", { count: 3 });
       if (res?.ok) {
-        const cnt = Number(res.user?.dailyShareCount || 0);
-        notify(cnt >= 3 ? "Shared to 3/3 chats! You can Claim your reward now." : `Shared to ${cnt}/3 chats today.`);
+        notify("Shared to 3+ chats! Tap Claim now to collect your reward.");
       }
     }
 
-    async function saveBioLink() {
-      const bioVal = document.getElementById("bioCheckInput").value.trim();
-      if (!bioVal) return notify("Please paste your Bio link first.", true);
-      localStorage.setItem(`be_bio_${userId}`, bioVal);
-      const res = await apiCall("save_bio", { bio: bioVal });
-      if (res?.ok) notify("Bio link saved! Checking task status...");
+    async function goBioTask(taskId) {
+      const link = getRefLink();
+      navigator.clipboard?.writeText(link);
+      await apiCall("mark_bio_ready", { bio: link });
+      notify("Invite link copied! Paste it in your Telegram Bio, then tap Claim.");
     }
 
     async function claimReferralRewards() {
@@ -1082,7 +1071,6 @@
     function getRefLink() { return `https://t.me/${BOT_USERNAME}?start=${userId}`; }
 
     async function apiCall(action, payload = {}) {
-      const bioInput = document.getElementById("bioCheckInput")?.value?.trim() || appData.user?.bio || resolvedBio;
       const res = await fetch("/api/state", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -1091,7 +1079,7 @@
           userId,
           firstName: resolvedFirstName,
           username: resolvedUsername,
-          bio: bioInput,
+          bio: appData.user?.bio || resolvedBio,
           photoUrl: resolvedPhotoUrl,
           payload
         })
@@ -1120,10 +1108,6 @@
         const data = await res.json();
         if (data.ok) {
           appData = data;
-          const bioField = document.getElementById("bioCheckInput");
-          if (bioField && !bioField.value && appData.user?.bio) {
-            bioField.value = appData.user.bio;
-          }
           render();
           if (!appData.user?.welcomeClaimed && !modalShownOnce) {
             modalShownOnce = true;
@@ -1153,8 +1137,7 @@
       }
     }
     async function completeTask(taskId) {
-      const bioInput = document.getElementById("bioCheckInput")?.value?.trim() || "";
-      const res = await apiCall("complete_task", { taskId, bioInput });
+      const res = await apiCall("complete_task", { taskId });
       if (res?.ok) notify("Task verified & reward claimed!");
     }
     async function createSponsoredTask() {
@@ -1294,9 +1277,6 @@
       const canSponsor = Boolean(isDepUser || isAdmin);
       document.getElementById("sponsorFormArea").style.display = (canSponsor && sponsorFormOpen) ? "block" : "none";
 
-      const shareCnt = Math.min(3, Number(u.dailyShareCount || 0));
-      document.getElementById("shareProgText").textContent = `${shareCnt}/3`;
-
       const streak = Number(u.dailyStreak || 0);
       const lastLogin = Number(u.lastDailyLoginAt || 0);
       const loginReady = lastLogin === 0 || (now - lastLogin) >= oneDayMs;
@@ -1355,15 +1335,17 @@
             const lastC = Number(u.dailyTaskClaims?.[t.id] || 0);
             const doneToday = (now - lastC) < oneDayMs;
             const ready = readyIds.has(t.id);
-            const extra = t.checkType === "share_3_chats" ? ` (${shareCnt}/3)` : "";
+            const isShareTask = t.checkType === "share_3_chats";
             return `
               <div class="flex-between list-divider">
-                <div><b>${t.title}${extra}</b><br><small style="color:var(--muted);">🪙 +${t.reward}</small></div>
+                <div><b>${t.title}</b><br><small style="color:var(--muted);">🪙 +${t.reward}</small></div>
                 ${doneToday
                   ? `<span style="color:var(--accent);font-weight:900;">✓ Done</span>`
                   : ready
                     ? `<button class="btn-gold" onclick="completeTask('${t.id}')">Claim</button>`
-                    : `<button class="btn-emerald" onclick="completeTask('${t.id}')">Go</button>`}
+                    : isShareTask
+                      ? `<button class="btn-emerald" onclick="shareTo3Chats()">Share</button>`
+                      : `<button class="btn-emerald" onclick="completeTask('${t.id}')">Go</button>`}
               </div>
             `;
           }).join("")
@@ -1373,15 +1355,17 @@
         ? normalTasks.map(t => {
             const done = (u.completedTasks || []).includes(t.id);
             const ready = readyIds.has(t.id);
-            const extra = t.checkType === "invite_3" ? ` (${(u.referrals || []).length}/3)` : "";
+            const isBioTask = t.checkType === "bio_link";
             return `
               <div class="flex-between list-divider">
-                <div><b>${t.title}${extra}</b><br><small style="color:var(--muted);">🪙 +${t.reward}</small></div>
+                <div><b>${t.title}</b><br><small style="color:var(--muted);">🪙 +${t.reward}</small></div>
                 ${done
                   ? `<span style="color:var(--accent);font-weight:900;">✓ Done</span>`
                   : ready
                     ? `<button class="btn-gold" onclick="completeTask('${t.id}')">Claim</button>`
-                    : `<button class="btn-emerald" onclick="completeTask('${t.id}')">Go</button>`}
+                    : isBioTask
+                      ? `<button class="btn-emerald" onclick="goBioTask('${t.id}')">Go</button>`
+                      : `<button class="btn-emerald" onclick="completeTask('${t.id}')">Go</button>`}
               </div>
             `;
           }).join("")
