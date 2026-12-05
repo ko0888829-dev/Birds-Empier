@@ -429,7 +429,7 @@
   <section id="screen-tasks" class="screen">
     <div class="page-title">
       <h2>Tasks & Promo</h2>
-      <p>Daily login, share 3+ chats, bio link & sponsored tasks</p>
+      <p>Daily login, share, bio link & sponsored tasks</p>
     </div>
 
     <div class="card">
@@ -510,13 +510,13 @@
   <section id="screen-friends" class="screen">
     <div class="page-title">
       <h2>Friends & Referral</h2>
-      <p>Line 1: 5% • Line 2: 3% • Line 3: 1% (after invitee claims Daily Login)</p>
+      <p>Friend invite reward unlocks when invitee claims Daily Login</p>
     </div>
 
     <div class="ref-claim-banner" id="refClaimBox">
       <div class="flex-between">
         <div>
-          <small style="color:var(--gold);font-weight:900;">REFERRAL REWARDS READY</small>
+          <small style="color:var(--gold);font-weight:900;">FRIEND INVITE REWARDS</small>
           <div style="font-size:20px;font-weight:900;color:var(--gold);">🪙 <span id="pendingRefCoins">0</span></div>
           <small style="display:block;color:var(--muted);" id="pendingRefDetail">Unlocks after invitee claims Daily Login</small>
         </div>
@@ -732,7 +732,7 @@
         <input id="admTaskReward" class="input-field" type="number" value="150" placeholder="Reward coins" />
       </div>
       <select id="admTaskCheck" class="input-field">
-        <option value="share_3_chats">Check: Share to 3+ Chats Today</option>
+        <option value="share_3_chats">Check: Daily Share</option>
         <option value="bought_bird">Check: Bought a Bird</option>
         <option value="bio_link">Check: Bio Link</option>
         <option value="name_bot">Check: Bot Name in Name/Username</option>
@@ -948,15 +948,15 @@
       });
     }
 
-    async function shareTo3Chats() {
+    async function shareDailyOnce() {
       const link = getRefLink();
       const shareUrl = `https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent("Join Birds Empire and claim 1,000 welcome coins!")}`;
       if (tg?.openTelegramLink) tg.openTelegramLink(shareUrl);
       else window.open(shareUrl, "_blank");
 
-      const res = await apiCall("record_share_chat", { count: 3 });
+      const res = await apiCall("record_share_chat");
       if (res?.ok) {
-        notify("Shared to 3+ chats! Tap Claim now to collect your reward.");
+        notify("Shared! Tap Claim now to collect your reward.");
       }
     }
 
@@ -969,7 +969,7 @@
 
     async function claimReferralRewards() {
       const res = await apiCall("claim_referral_rewards");
-      if (res?.ok) notify("Referral rewards claimed into your coins!");
+      if (res?.ok) notify("Friend invite rewards claimed into your coins!");
     }
 
     function onCreateTaskClick() {
@@ -1336,15 +1336,16 @@
             const doneToday = (now - lastC) < oneDayMs;
             const ready = readyIds.has(t.id);
             const isShareTask = t.checkType === "share_3_chats";
+            const label = isShareTask ? "Share" : t.title;
             return `
               <div class="flex-between list-divider">
-                <div><b>${t.title}</b><br><small style="color:var(--muted);">🪙 +${t.reward}</small></div>
+                <div><b>${label}</b><br><small style="color:var(--muted);">🪙 +${t.reward}</small></div>
                 ${doneToday
                   ? `<span style="color:var(--accent);font-weight:900;">✓ Done</span>`
                   : ready
                     ? `<button class="btn-gold" onclick="completeTask('${t.id}')">Claim</button>`
                     : isShareTask
-                      ? `<button class="btn-emerald" onclick="shareTo3Chats()">Share</button>`
+                      ? `<button class="btn-emerald" onclick="shareDailyOnce()">Share</button>`
                       : `<button class="btn-emerald" onclick="completeTask('${t.id}')">Go</button>`}
               </div>
             `;
