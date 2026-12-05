@@ -14,6 +14,7 @@ const FIRST_WITHDRAW_MIN_EGGS = 14;
 const DAILY_REWARDS = [30, 40, 50, 60, 70, 80, 100];
 const SPONSOR_FEE_USDT = 2;
 const USDT_BEP20_ADDR = "0x70F058D08130B62dDfB46C8163f905Bc8f73142D";
+const FRIEND_INVITE_REWARD_COINS = 200;
 
 function defaultUser(id, firstName = "Farmer", username = "", bio = "", photoUrl = "", referredBy = null) {
   const cleanUser = String(username || "").replace(/^@/, "").trim() || `user_${id}`;
@@ -39,6 +40,7 @@ function defaultUser(id, firstName = "Farmer", username = "", bio = "", photoUrl
     dailyShareCount: 0,
     lastShareAt: 0,
     totalBirdsBought: 0,
+    inviteRewardGranted: false,
     pendingRefCoins: 0,
     pendingRefItems: [],
     refCoinsEarned: 0,
@@ -96,6 +98,33 @@ function syncBasket(u, now = Date.now()) {
 
 function hasDailyLoginClaimed(u) {
   return Number(u?.dailyStreak || 0) > 0 || Number(u?.lastDailyLoginAt || 0) > 0;
+}
+
+async function grantFriendInviteRewardIfEligible(users, invitedUser, now) {
+  if (!invitedUser || invitedUser.inviteRewardGranted) return;
+  if (!hasDailyLoginClaimed(invitedUser)) return;
+
+  const refId = invitedUser.referredBy ? String(invitedUser.referredBy) : null;
+  if (!refId || !users[refId] || refId === invitedUser.id) return;
+
+  const upline = users[refId];
+  upline.pendingRefCoins = (Number(upline.pendingRefCoins) || 0) + FRIEND_INVITE_REWARD_COINS;
+  upline.pendingRefItems = [
+    {
+      id: `inv_${now}_${invitedUser.id}`,
+      fromUser: invitedUser.username || invitedUser.firstName,
+      line: 1,
+      pct: 100,
+      label: `${invitedUser.username || invitedUser.firstName} claimed Daily Login`,
+      amount: FRIEND_INVITE_REWARD_COINS,
+      time: new Date(now).toLocaleTimeString()
+    },
+    ...(upline.pendingRefItems || [])
+  ].slice(0, 20);
+
+  invitedUser.inviteRewardGranted = true;
+  await writePath(`bird_farm/users/${upline.id}`, upline);
+  await writePath(`bird_farm/users/${invitedUser.id}`, invitedUser);
 }
 
 async function queueThreeLevelRefReward(users, buyerUser, baseCoins, sourceLabel, now) {
@@ -211,13 +240,13 @@ async function ensureBootstrapped() {
   }
 
   const defaultTasksList = [
-    { id: "dt_share3", category: "daily", checkType: "share_3_chats", title: "Share bot to 3+ chats today", url: "", reward: 60 },
+    { id: "dt_share", category: "daily", checkType: "share_3_chats", title: "Share", url: "", reward: 60 },
     { id: "dt_dp", category: "daily", checkType: "daily_deposit", title: "Make a purchase today (top up)", url: "", reward: 500 },
     { id: "dt_reinvest", category: "daily", checkType: "daily_reinvest", title: "Reinvest eggs today", url: "", reward: 30 },
     { id: "dt_name", category: "daily", checkType: "name_bot", title: `Put @${BOT_USERNAME} in your Telegram name`, url: "", reward: 30 },
     { id: "dt_inv1", category: "daily", checkType: "daily_invite", title: "Invite 1 friend today", url: "", reward: 50 },
     { id: "tk_buy_bird", category: "tasks", checkType: "bought_bird", title: "Buy a bird from Packs", url: "", reward: 150 },
-    { id: "tk_bio_link", category: "tasks", checkType: "bio_link", title: `Put invite link in your Bio`, url: "", reward: 200 },
+    { id: "tk_bio_link", category: "tasks", checkType: "bio_link", title: "Put invite link in your Bio", url: "", reward: 200 },
     { id: "tk_inv3", category: "tasks", checkType: "invite_3", title: "Invite 3 Friends", url: "", reward: 300 }
   ];
 
@@ -229,23 +258,23 @@ async function ensureBootstrapped() {
     tasks = tasks
       .filter(t => !/channel/i.test(String(t.title || "")))
       .map(t => {
-        const cleanTitle =
-          t.checkType === "share_3_chats"
-            ? "Share bot to 3+ chats today"
-            : String(t.title || "").replace(/\s*\(\d+\/\d+\)/g, "").trim();
+        const isShare = t.checkType === "share_3_chats" || t.id === "dt_share" || t.id === "dt_share3";
+        const cleanTitle = isShare
+          ? "Share"
+          : String(t.title || "").replace(/\s*\(\d+\/\d+\)/g, "").trim();
         return {
           ...t,
           title: cleanTitle,
           category: t.category || "tasks",
-          checkType: t.checkType || "manual"
+          checkType: isShare ? "share_3_chats" : (t.checkType || "manual")
         };
       });
     if (!tasks.some(t => t.checkType === "share_3_chats")) {
       tasks.unshift({
-        id: "dt_share3",
+        id: "dt_share",
         category: "daily",
         checkType: "share_3_chats",
-        title: "Share bot to 3+ chats today",
+        title: "Share",
         url: "",
         reward: 60
       });
@@ -292,7 +321,7 @@ function isTaskReadyToClaim(u, task, now) {
 
   if (checkType === "share_3_chats") {
     const recentShare = (now - Number(u.lastShareAt || 0)) < oneDayMs;
-    return recentShare && Number(u.dailyShareCount || 0) >= 3;
+    return recentShare && Number(u.dailyShareCount || 0) >= 1;
   }
   if (checkType === "daily_deposit") {
     return Boolean(Number(u.lastDepositAt || 0)) && (now - Number(u.lastDepositAt || 0)) < oneDayMs;
@@ -326,9 +355,8 @@ function verifyTaskRequirement(u, task, now) {
   const checkType = task.checkType || "manual";
 
   if (checkType === "share_3_chats") {
-    const cnt = Number(u.dailyShareCount || 0);
     if (!isTaskReadyToClaim(u, task, now)) {
-      return `Share to at least 3 chats first (${cnt}/3 shared) to claim.`;
+      return "Tap Share once today first, then tap Claim.";
     }
   } else if (checkType === "daily_deposit") {
     if (!isTaskReadyToClaim(u, task, now)) {
@@ -385,6 +413,11 @@ export default async function handler(req, res) {
           await registerReferralChain(dbState.users, dbState.users[uid], now);
         }
       } else {
+        if (refId && refId !== uid && !dbState.users[uid].referredBy && dbState.users[refId]) {
+          dbState.users[uid].referredBy = refId;
+          changed = true;
+          await registerReferralChain(dbState.users, dbState.users[uid], now);
+        }
         if (firstName && dbState.users[uid].firstName !== firstName) {
           dbState.users[uid].firstName = firstName;
           changed = true;
@@ -412,6 +445,8 @@ export default async function handler(req, res) {
       if (changed) {
         await writePath("bird_farm/users", dbState.users);
       }
+
+      await grantFriendInviteRewardIfEligible(dbState.users, dbState.users[uid], now);
 
       const isAdmin = Number(uid) === ADMIN_ID;
       const uObj = dbState.users[uid];
@@ -506,16 +541,12 @@ export default async function handler(req, res) {
           ...(u.history || [])
         ].slice(0, 25);
         await writePath(`bird_farm/users/${uid}`, u);
+        await grantFriendInviteRewardIfEligible(dbState.users, u, now);
         break;
       }
 
       case "record_share_chat": {
-        const oneDayMs = 24 * 60 * 60 * 1000;
-        if (Number(u.lastShareAt || 0) > 0 && (now - Number(u.lastShareAt || 0)) >= oneDayMs) {
-          u.dailyShareCount = 0;
-        }
-        const addCount = Math.max(1, Number(payload.count || 1));
-        u.dailyShareCount = Math.min(3, (Number(u.dailyShareCount) || 0) + addCount);
+        u.dailyShareCount = 1;
         u.lastShareAt = now;
         await writePath(`bird_farm/users/${uid}`, u);
         break;
@@ -540,7 +571,7 @@ export default async function handler(req, res) {
         u.pendingRefCoins = 0;
         u.pendingRefItems = [];
         u.history = [
-          { title: "Claimed Referral Rewards", delta: `+${pending.toLocaleString()} 🪙`, time: new Date().toLocaleTimeString() },
+          { title: "Claimed Friend Invite Rewards", delta: `+${pending.toLocaleString()} 🪙`, time: new Date().toLocaleTimeString() },
           ...(u.history || [])
         ].slice(0, 25);
         await writePath(`bird_farm/users/${uid}`, u);
